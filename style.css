@@ -1,9 +1,9 @@
 /*
-Theme Name: 九流开放主题（工程骨架）
+Theme Name: 九流开放主题
 Theme URI: https://jiuliu.org
 Author: Jiuliu
-Description: 独立开发的 WordPress 主题工程骨架，用于现有站点数据兼容和后续完整功能实现。此版本不是生产替换版。
-Version: 0.1.0
+Description: 独立编写的 WordPress 主题，兼容既有 zibll_options、论坛与商城数据结构。0.2.0 为可运行预览版，不是完整生产替代版。
+Version: 0.2.0
 Requires at least: 6.0
 Requires PHP: 8.0
 Text Domain: jiuliu-open

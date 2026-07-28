@@ -2,7 +2,17 @@
 
 defined('ABSPATH') || exit;
 
-require_once JL_THEME_PATH . '/inc/compat/options.php';
-require_once JL_THEME_PATH . '/inc/theme/setup.php';
-require_once JL_THEME_PATH . '/inc/theme/assets.php';
-require_once JL_THEME_PATH . '/inc/theme/admin-notice.php';
+$files = [
+    '/inc/compat/options.php',
+    '/inc/compat/data.php',
+    '/inc/theme/setup.php',
+    '/inc/theme/post-types.php',
+    '/inc/theme/rewrite.php',
+    '/inc/theme/template-tags.php',
+    '/inc/theme/assets.php',
+    '/inc/theme/admin.php',
+];
+
+foreach ($files as $file) {
+    require_once JL_THEME_PATH . $file;
+}

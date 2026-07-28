@@ -1,0 +1,1 @@
+<form role="search" method="get" class="jl-search-form" action="<?php echo esc_url(home_url('/')); ?>"><label><span class="screen-reader-text">搜索：</span><input type="search" name="s" value="<?php echo esc_attr(get_search_query()); ?>" placeholder="搜索文章、论坛和商品"></label><button type="submit">搜索</button></form>

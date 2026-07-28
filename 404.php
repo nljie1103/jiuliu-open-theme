@@ -1,3 +1,1 @@
-<?php get_header(); ?>
-<section class="jl-card"><h1>404</h1><p><?php esc_html_e('页面不存在。', 'jiuliu-open'); ?></p></section>
-<?php get_footer(); ?>
+<?php get_header(); ?><div class="jl-container"><section class="jl-empty"><strong>404</strong><h1>页面不存在</h1><p>该页面可能已被移动或删除。</p><a class="jl-button" href="<?php echo esc_url(home_url('/')); ?>">返回首页</a></section></div><?php get_footer(); ?>
