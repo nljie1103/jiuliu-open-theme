@@ -1,0 +1,113 @@
+<?php
+/**
+ * Reusable front-end components.
+ */
+
+defined('ABSPATH') || exit;
+
+function jl_signin_shortcode(): string
+{
+    if (!is_user_logged_in()) {
+        return '<a class="jl-button" href="' . esc_url(wp_login_url(jl_current_url())) . '">登录后签到</a>';
+    }
+    $signed = jl_has_signed_today(get_current_user_id());
+    return '<div class="jl-inline-action"><button type="button" class="jl-button" data-jl-signin ' . disabled($signed, true, false) . '>' . ($signed ? '今日已签到' : '每日签到') . '</button><span class="jl-action-message" aria-live="polite"></span></div>';
+}
+add_shortcode('jl_signin', 'jl_signin_shortcode');
+
+function jl_account_shortcode(): string
+{
+    if (!is_user_logged_in()) {
+        return '<p>请先登录。</p>';
+    }
+    $account = jl_get_account();
+    $level = jl_level_from_experience($account['experience']);
+    $membership = jl_get_membership();
+    return sprintf(
+        '<div class="jl-account-summary"><div><small>余额</small><strong>¥%s</strong></div><div><small>积分</small><strong>%d</strong></div><div><small>等级</small><strong>%s</strong></div><div><small>会员</small><strong>%s</strong></div></div>',
+        esc_html($account['balance']),
+        (int) $account['points'],
+        esc_html($level['name']),
+        esc_html(jl_membership_label($membership))
+    );
+}
+add_shortcode('jl_account', 'jl_account_shortcode');
+
+function jl_membership_shortcode(): string
+{
+    $membership = jl_get_membership();
+    ob_start();
+    ?><section class="jl-membership-plans">
+        <article class="jl-card"><h3>年费会员</h3><div class="jl-price">¥<?php echo esc_html(jl_membership_plan_price('annual')); ?></div><p>有效期 365 天，续费从当前有效期末继续累加。</p><?php if (is_user_logged_in()) : ?><button class="jl-button" data-jl-buy data-object-type="membership" data-object-id="1" data-pay="balance">余额开通</button><?php endif; ?></article>
+        <article class="jl-card"><h3>永久会员</h3><div class="jl-price">¥<?php echo esc_html(jl_membership_plan_price('permanent')); ?></div><p>永久有效，不会被年费续期降级。</p><?php if (is_user_logged_in()) : ?><button class="jl-button" data-jl-buy data-object-type="membership" data-object-id="2" data-pay="balance">余额开通</button><?php endif; ?></article>
+        <p class="jl-action-message" aria-live="polite"></p>
+    </section><?php
+    return (string) ob_get_clean();
+}
+add_shortcode('jl_membership', 'jl_membership_shortcode');
+
+function jl_favorite_button_shortcode(array $atts): string
+{
+    $atts = shortcode_atts(['object_type' => get_post_type() ?: 'post', 'object_id' => get_the_ID()], $atts, 'jl_favorite_button');
+    if (!is_user_logged_in()) {
+        return '<a href="' . esc_url(wp_login_url(jl_current_url())) . '">登录后收藏</a>';
+    }
+    $active = jl_is_favorite(get_current_user_id(), (string) $atts['object_type'], (int) $atts['object_id']);
+    return '<button type="button" class="jl-button jl-button--ghost" data-jl-favorite data-object-type="' . esc_attr((string) $atts['object_type']) . '" data-object-id="' . esc_attr((string) $atts['object_id']) . '">' . ($active ? '取消收藏' : '收藏') . '</button>';
+}
+add_shortcode('jl_favorite_button', 'jl_favorite_button_shortcode');
+
+function jl_follow_button_shortcode(array $atts): string
+{
+    $atts = shortcode_atts(['user_id' => get_the_author_meta('ID')], $atts, 'jl_follow_button');
+    $followed_id = (int) $atts['user_id'];
+    if (!is_user_logged_in() || $followed_id === get_current_user_id()) {
+        return '';
+    }
+    $active = jl_is_following(get_current_user_id(), $followed_id);
+    return '<button type="button" class="jl-button jl-button--ghost" data-jl-follow data-user-id="' . esc_attr((string) $followed_id) . '">' . ($active ? '取消关注' : '关注') . '</button>';
+}
+add_shortcode('jl_follow_button', 'jl_follow_button_shortcode');
+
+function jl_cart_shortcode(): string
+{
+    if (!is_user_logged_in()) {
+        return '<p>请先登录后查看购物车。</p>';
+    }
+    $items = jl_cart_items();
+    ob_start();
+    ?><section class="jl-cart" data-jl-cart><h2>购物车</h2><?php if (!$items) : ?><p>购物车为空。</p><?php else : ?>
+        <div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>商品</th><th>单价</th><th>数量</th><th>小计</th><th></th></tr></thead><tbody><?php foreach ($items as $item) : ?><tr>
+            <td><a href="<?php echo esc_url(get_permalink($item['product_id'])); ?>"><?php echo esc_html($item['title']); ?></a></td><td>¥<?php echo esc_html($item['unit_price']); ?></td><td><input type="number" min="0" max="999" value="<?php echo esc_attr((string) $item['quantity']); ?>" data-jl-cart-quantity data-product-id="<?php echo esc_attr((string) $item['product_id']); ?>"></td><td>¥<?php echo esc_html($item['total']); ?></td><td><button type="button" data-jl-cart-remove data-product-id="<?php echo esc_attr((string) $item['product_id']); ?>">移除</button></td>
+        </tr><?php endforeach; ?></tbody></table></div>
+        <form class="jl-checkout-form" data-jl-checkout><h3>收货信息</h3><input name="name" required placeholder="收货人"><input name="phone" required placeholder="手机号"><textarea name="address" required placeholder="收货地址"></textarea><input type="hidden" name="pay_method" value="balance"><p class="jl-muted">商城订单当前使用余额支付；外部支付和积分商城将在后续适配。</p><button class="jl-button" type="submit">提交并支付</button></form>
+        <p class="jl-action-message" aria-live="polite"></p>
+    <?php endif; ?></section><?php
+    return (string) ob_get_clean();
+}
+add_shortcode('jl_cart', 'jl_cart_shortcode');
+
+function jl_forum_form_shortcode(array $atts): string
+{
+    if (!is_user_logged_in()) {
+        return '<a class="jl-button" href="' . esc_url(wp_login_url(jl_current_url())) . '">登录后发帖</a>';
+    }
+    $post_id = max(0, (int) ($atts['post_id'] ?? ($_GET['edit'] ?? 0)));
+    $post = $post_id ? get_post($post_id) : null;
+    if ($post && ((int) $post->post_author !== get_current_user_id() && !current_user_can('edit_post', $post_id))) {
+        return '<p>无权编辑该帖子。</p>';
+    }
+    $topics = get_terms(['taxonomy' => 'forum_topic', 'hide_empty' => false]);
+    $poll = $post ? get_post_meta($post_id, '_jl_poll_options', true) : [];
+    ob_start();
+    ?><form class="jl-forum-form" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+        <input type="hidden" name="action" value="jl_forum_submit"><input type="hidden" name="post_id" value="<?php echo esc_attr((string) $post_id); ?>"><?php wp_nonce_field('jl_forum_submit'); ?>
+        <label>标题<input name="title" required maxlength="160" value="<?php echo esc_attr($post ? $post->post_title : ''); ?>"></label>
+        <label>话题<select name="topic"><option value="0">请选择</option><?php foreach ((array) $topics as $topic) : ?><option value="<?php echo esc_attr((string) $topic->term_id); ?>"><?php echo esc_html($topic->name); ?></option><?php endforeach; ?></select></label>
+        <label>正文<textarea name="content" required rows="12"><?php echo esc_textarea($post ? $post->post_content : ''); ?></textarea></label>
+        <label>投票选项（每行一个，至少两个）<textarea name="poll_options" rows="5"><?php echo esc_textarea(is_array($poll) ? implode("\n", $poll) : ''); ?></textarea></label>
+        <button class="jl-button" type="submit"><?php echo $post ? '保存修改' : '发布帖子'; ?></button>
+    </form><?php
+    return (string) ob_get_clean();
+}
+add_shortcode('jl_forum_form', 'jl_forum_form_shortcode');

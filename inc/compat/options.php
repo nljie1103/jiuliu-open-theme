@@ -64,3 +64,34 @@ if (!function_exists('_pz')) {
         return is_string($key) && $key !== '' ? jl_get_option($key, $default) : $default;
     }
 }
+
+/**
+ * Native settings are stored separately from legacy zibll_options.
+ */
+function jl_get_settings(bool $refresh = false): array
+{
+    static $settings = null;
+    if ($refresh || !is_array($settings)) {
+        $stored = get_option('jl_theme_settings', []);
+        $settings = is_array($stored) ? $stored : [];
+    }
+    return $settings;
+}
+
+function jl_get_setting(string $key, mixed $default = null): mixed
+{
+    $settings = jl_get_settings();
+    return array_key_exists($key, $settings) ? $settings[$key] : $default;
+}
+
+function jl_update_setting(string $key, mixed $value): bool
+{
+    if (!current_user_can('manage_options')) {
+        return false;
+    }
+    $settings = jl_get_settings();
+    $settings[$key] = $value;
+    $updated = update_option('jl_theme_settings', $settings, false);
+    jl_get_settings(true);
+    return $updated;
+}
