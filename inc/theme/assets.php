@@ -8,5 +8,14 @@ add_action('wp_enqueue_scripts', static function (): void {
     wp_localize_script('jiuliu-open', 'JLTheme', [
         'sliderInterval' => jl_get_slider_interval(),
         'darkStorageKey' => 'jl-theme-dark',
+        'ajaxUrl' => admin_url('admin-ajax.php'),
+        'nonce' => wp_create_nonce('jl_frontend'),
+        'loginUrl' => wp_login_url(jl_current_url()),
+        'cartUrl' => home_url('/cart/'),
+        'messages' => [
+            'working' => '正在处理…',
+            'networkError' => '网络请求失败，请稍后重试。',
+            'confirmRefund' => '确认提交退款申请吗？',
+        ],
     ]);
 });

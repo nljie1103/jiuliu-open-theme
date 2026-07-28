@@ -79,7 +79,7 @@ function jl_render_post_card(?WP_Post $post = null): void
 
 function jl_get_product_price(int $post_id): string
 {
-    foreach (['shop_price', 'price', 'product_price', 'zibpay_price'] as $key) {
+    foreach (['_jl_price', 'shop_price', 'price', 'product_price', 'zibpay_price'] as $key) {
         $value = get_post_meta($post_id, $key, true);
         if ($value !== '' && is_numeric($value)) {
             return number_format_i18n((float) $value, 2);

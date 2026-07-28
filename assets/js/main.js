@@ -2,7 +2,8 @@
 (() => {
   const doc = document;
   const root = doc.documentElement;
-  const darkKey = window.JLTheme?.darkStorageKey || 'jl-theme-dark';
+  const config = window.JLTheme || {};
+  const darkKey = config.darkStorageKey || 'jl-theme-dark';
   const saved = localStorage.getItem(darkKey);
   if (saved === '1') root.classList.add('jl-dark');
 
@@ -39,11 +40,173 @@
     const start = () => {
       if (slides.length < 2) return;
       clearInterval(timer);
-      timer = setInterval(() => show(index + 1), Number(window.JLTheme?.sliderInterval || 6000));
+      timer = setInterval(() => show(index + 1), Number(config.sliderInterval || 6000));
     };
     dots.forEach((dot, i) => dot.addEventListener('click', () => { show(i); start(); }));
     slider.addEventListener('mouseenter', () => clearInterval(timer));
     slider.addEventListener('mouseleave', start);
     start();
   }
+
+  const setMessage = (origin, message, success = false) => {
+    const scope = origin.closest('.jl-paywall,.jl-downloads,.jl-cart,.jl-membership-plans,.jl-poll,.jl-inline-action,.jl-card') || origin.parentElement;
+    const target = scope?.querySelector('.jl-action-message');
+    if (target) {
+      target.textContent = message;
+      target.classList.toggle('is-success', success);
+      target.classList.toggle('is-error', !success);
+    }
+  };
+
+  const request = async (action, data = {}) => {
+    const body = new URLSearchParams({ action, nonce: config.nonce || '', ...data });
+    const response = await fetch(config.ajaxUrl, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: body.toString(),
+    });
+    const json = await response.json().catch(() => null);
+    if (!json) throw new Error(config.messages?.networkError || '请求失败');
+    if (!json.success) throw new Error(json.data?.message || '操作失败');
+    return json.data;
+  };
+
+  const withBusy = async (button, callback) => {
+    if (button.disabled) return;
+    const old = button.textContent;
+    button.disabled = true;
+    button.textContent = config.messages?.working || '正在处理…';
+    try { await callback(); } finally {
+      const finalText = button.dataset.finalText;
+      const finalDisabled = button.dataset.finalDisabled === '1';
+      button.disabled = finalDisabled;
+      button.textContent = finalText || old;
+      delete button.dataset.finalText;
+      delete button.dataset.finalDisabled;
+    }
+  };
+
+  doc.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+
+    if (button.matches('[data-jl-signin]')) {
+      withBusy(button, async () => {
+        try { const result = await request('jl_daily_signin'); setMessage(button, result.message, true); button.dataset.finalText = '今日已签到'; button.dataset.finalDisabled = '1'; }
+        catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-buy]')) {
+      withBusy(button, async () => {
+        try {
+          const result = await request('jl_create_and_pay_order', {
+            object_type: button.dataset.objectType,
+            object_id: button.dataset.objectId,
+            quantity: button.dataset.quantity || '1',
+            pay_method: button.dataset.pay || 'balance',
+          });
+          setMessage(button, result.message, true);
+          window.setTimeout(() => window.location.reload(), 600);
+        } catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-pay-order]')) {
+      withBusy(button, async () => {
+        try { const result = await request('jl_pay_existing_order', { order_id: button.dataset.orderId, pay_method: button.dataset.pay || 'balance' }); setMessage(button, result.message, true); window.location.reload(); }
+        catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-close-order]')) {
+      withBusy(button, async () => {
+        try { const result = await request('jl_close_order', { order_id: button.dataset.orderId }); setMessage(button, result.message, true); window.location.reload(); }
+        catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-download]')) {
+      withBusy(button, async () => {
+        try { const result = await request('jl_request_download', { post_id: button.dataset.postId, index: button.dataset.index }); setMessage(button, result.message, true); window.location.assign(result.data.url); }
+        catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-favorite]')) {
+      withBusy(button, async () => {
+        try { const result = await request('jl_toggle_favorite', { object_type: button.dataset.objectType, object_id: button.dataset.objectId }); button.textContent = result.data ? '取消收藏' : '收藏'; }
+        catch (error) { window.alert(error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-follow]')) {
+      withBusy(button, async () => {
+        try { const result = await request('jl_toggle_follow', { user_id: button.dataset.userId }); button.textContent = result.data ? '取消关注' : '关注'; }
+        catch (error) { window.alert(error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-poll]')) {
+      withBusy(button, async () => {
+        try { const result = await request('jl_poll_vote', { post_id: button.closest('.jl-poll').dataset.postId, option: button.dataset.option }); setMessage(button, result.message, true); window.location.reload(); }
+        catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-cart-add]')) {
+      withBusy(button, async () => {
+        try { const result = await request('jl_cart_update', { product_id: button.dataset.productId, quantity: button.dataset.quantity || '1' }); setMessage(button, result.message, true); }
+        catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-cart-remove]')) {
+      withBusy(button, async () => {
+        try { await request('jl_cart_update', { product_id: button.dataset.productId, quantity: '0' }); window.location.reload(); }
+        catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-refund]')) {
+      if (!window.confirm(config.messages?.confirmRefund || '确认申请退款吗？')) return;
+      withBusy(button, async () => {
+        const reason = window.prompt('请填写退款原因：', '') || '';
+        try { const result = await request('jl_request_refund', { order_id: button.dataset.orderId, reason }); setMessage(button, result.message, true); window.location.reload(); }
+        catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-notifications-read]')) {
+      withBusy(button, async () => {
+        try { await request('jl_mark_notifications_read'); window.location.reload(); }
+        catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-moderate]')) {
+      withBusy(button, async () => {
+        try { await request('jl_forum_moderate', { post_id: button.dataset.postId, moderation: button.dataset.jlModerate }); window.location.reload(); }
+        catch (error) { window.alert(error.message); }
+      });
+    }
+  });
+
+  doc.querySelectorAll('[data-jl-cart-quantity]').forEach((input) => {
+    input.addEventListener('change', async () => {
+      try { await request('jl_cart_update', { product_id: input.dataset.productId, quantity: input.value }); window.location.reload(); }
+      catch (error) { window.alert(error.message); }
+    });
+  });
+
+  doc.querySelector('[data-jl-checkout]')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type=submit]');
+    await withBusy(button, async () => {
+      const data = Object.fromEntries(new FormData(form).entries());
+      try { const result = await request('jl_cart_checkout', data); setMessage(form, result.message, true); window.location.assign(config.cartUrl || '/cart/'); }
+      catch (error) { setMessage(form, error.message); }
+    });
+  });
 })();
