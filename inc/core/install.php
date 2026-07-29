@@ -46,6 +46,10 @@ function jl_install_schema(): void
     $product_variants = jl_db_table('product_variants');
     $message_blocks = jl_db_table('message_blocks');
     $upload_sessions = jl_db_table('upload_sessions');
+    $after_sale_messages = jl_db_table('after_sale_messages');
+    $shipping_events = jl_db_table('shipping_events');
+    $refund_allocations = jl_db_table('refund_allocations');
+    $forum_metrics = jl_db_table('forum_metrics');
 
     $sql = [];
     $sql[] = "CREATE TABLE {$accounts} (
@@ -163,9 +167,14 @@ function jl_install_schema(): void
         attachment_index int(10) unsigned NOT NULL DEFAULT 0,
         ip_hash char(64) NOT NULL,
         agent_hash char(64) NOT NULL,
+        bytes_sent bigint(20) unsigned NOT NULL DEFAULT 0,
+        file_size bigint(20) unsigned NOT NULL DEFAULT 0,
+        status varchar(20) NOT NULL DEFAULT 'started',
         created_at datetime NOT NULL,
+        completed_at datetime NULL,
         PRIMARY KEY  (id),
-        KEY abuse_lookup (user_id,post_id,created_at)
+        KEY abuse_lookup (user_id,post_id,created_at),
+        KEY user_status (user_id,status,created_at)
     ) {$charset};";
 
     $sql[] = "CREATE TABLE {$notifications} (
@@ -296,15 +305,71 @@ function jl_install_schema(): void
         order_id bigint(20) unsigned NOT NULL,
         user_id bigint(20) unsigned NOT NULL,
         type varchar(20) NOT NULL,
-        status varchar(20) NOT NULL DEFAULT 'requested',
+        status varchar(30) NOT NULL DEFAULT 'requested',
         reason text NULL,
         items longtext NULL,
+        evidence_ids longtext NULL,
+        requested_amount decimal(18,2) NOT NULL DEFAULT 0.00,
+        approved_amount decimal(18,2) NOT NULL DEFAULT 0.00,
+        resolution varchar(30) NOT NULL DEFAULT '',
+        return_company varchar(80) NOT NULL DEFAULT '',
+        return_tracking varchar(120) NOT NULL DEFAULT '',
+        replacement_order_id bigint(20) unsigned NOT NULL DEFAULT 0,
         admin_note text NULL,
         created_at datetime NOT NULL,
+        updated_at datetime NULL,
         processed_at datetime NULL,
         PRIMARY KEY  (id),
         KEY order_status (order_id,status),
-        KEY user_status (user_id,status)
+        KEY user_status (user_id,status),
+        KEY replacement_order_id (replacement_order_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$refund_allocations} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        after_sale_id bigint(20) unsigned NOT NULL,
+        order_id bigint(20) unsigned NOT NULL,
+        order_item_id bigint(20) unsigned NOT NULL,
+        quantity int(10) unsigned NOT NULL DEFAULT 1,
+        amount decimal(18,2) NOT NULL DEFAULT 0.00,
+        points_amount bigint(20) NOT NULL DEFAULT 0,
+        status varchar(20) NOT NULL DEFAULT 'requested',
+        created_at datetime NOT NULL,
+        updated_at datetime NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY sale_item (after_sale_id,order_item_id),
+        KEY order_item_status (order_id,order_item_id,status)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$after_sale_messages} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        after_sale_id bigint(20) unsigned NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        visibility varchar(20) NOT NULL DEFAULT 'both',
+        message text NULL,
+        attachment_ids longtext NULL,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        KEY sale_id (after_sale_id,id),
+        KEY user_id (user_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$shipping_events} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        order_id bigint(20) unsigned NOT NULL,
+        after_sale_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        direction varchar(30) NOT NULL,
+        company varchar(80) NOT NULL DEFAULT '',
+        tracking_no varchar(120) NOT NULL DEFAULT '',
+        status varchar(30) NOT NULL DEFAULT 'shipped',
+        note text NULL,
+        actor_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        updated_at datetime NULL,
+        PRIMARY KEY  (id),
+        KEY order_id (order_id,id),
+        KEY after_sale_id (after_sale_id,id),
+        KEY tracking (company,tracking_no)
     ) {$charset};";
 
 
@@ -596,6 +661,19 @@ function jl_install_schema(): void
         created_at datetime NOT NULL,
         PRIMARY KEY  (blocker_id,blocked_id),
         KEY blocked_id (blocked_id)
+    ) {$charset};";
+
+
+    $sql[] = "CREATE TABLE {$forum_metrics} (
+        post_id bigint(20) unsigned NOT NULL,
+        views bigint(20) unsigned NOT NULL DEFAULT 0,
+        comments bigint(20) unsigned NOT NULL DEFAULT 0,
+        favorites bigint(20) unsigned NOT NULL DEFAULT 0,
+        votes bigint(20) unsigned NOT NULL DEFAULT 0,
+        score decimal(20,4) NOT NULL DEFAULT 0.0000,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (post_id),
+        KEY score (score,updated_at)
     ) {$charset};";
 
     $sql[] = "CREATE TABLE {$upload_sessions} (

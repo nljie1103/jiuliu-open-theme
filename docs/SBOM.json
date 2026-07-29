@@ -1,12 +1,12 @@
 {
   "bomFormat": "CycloneDX-inspired minimal JSON",
   "specVersion": "1.0-local",
-  "serialNumber": "urn:uuid:jiuliu-open-theme-0.8.0",
+  "serialNumber": "urn:uuid:jiuliu-open-theme-0.9.0",
   "metadata": {
     "component": {
       "type": "wordpress-theme",
       "name": "jiuliu-open-theme",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "license": "GPL-2.0-or-later"
     },
     "buildDate": "2026-07-29"

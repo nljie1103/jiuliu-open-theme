@@ -354,6 +354,19 @@
     });
   });
 
+  doc.querySelectorAll('[data-jl-after-sale-message]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault(); const button=form.querySelector('button[type=submit]');
+      await withBusy(button,async()=>{try{const result=await request('jl_after_sale_message',Object.fromEntries(new FormData(form).entries()));setMessage(form,result.message,true);window.setTimeout(()=>window.location.reload(),300);}catch(error){setMessage(form,error.message);}});
+    });
+  });
+  doc.querySelectorAll('[data-jl-after-sale-return]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault(); const button=form.querySelector('button[type=submit]');
+      await withBusy(button,async()=>{try{const result=await request('jl_after_sale_return',Object.fromEntries(new FormData(form).entries()));setMessage(form,result.message,true);window.setTimeout(()=>window.location.reload(),300);}catch(error){setMessage(form,error.message);}});
+    });
+  });
+
   doc.querySelector('[data-jl-checkout]')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
