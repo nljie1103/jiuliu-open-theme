@@ -19,7 +19,7 @@ function jl_compatibility_registry(): array
             'follow-user'=>['status'=>'implemented','args'=>3],
             'answer_adopted'=>['status'=>'implemented','args'=>3],
             'bbs_posts_essence_set'=>['status'=>'planned','args'=>2],
-            'withdraw_process'=>['status'=>'planned','args'=>2],
+            'withdraw_process'=>['status'=>'implemented','args'=>2],
         ],
         'ajax' => [
             'user_checkin'=>['status'=>'implemented','risk'=>'low'],
@@ -71,6 +71,9 @@ add_action('jl_user_followed', static function(int $follower_id, int $followed_i
 add_action('jl_user_unfollowed', static function(int $follower_id, int $followed_id): void {
     do_action('follow-user', $follower_id, $followed_id, false);
 }, 20, 2);
+add_action('jl_withdrawal_processed', static function(int $withdrawal_id, string $status, array $withdrawal=[]): void {
+    do_action('withdraw_process', $withdrawal_id, $status);
+}, 20, 3);
 
 function jl_legacy_ajax_response(mixed $result, string $success='操作成功'): void
 {

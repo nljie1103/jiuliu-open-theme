@@ -198,16 +198,21 @@ function jl_create_cart_order(int $user_id, array $shipping = []): array|WP_Erro
     }
     $items = [];
     $shipping_fee = 0.0;
+    $email_required = false;
     foreach ($cart as $product_id => $quantity) {
         $items[] = ['object_type' => 'product', 'object_id' => $product_id, 'quantity' => $quantity];
         $shipping_fee += max(0, (float) jl_get_first_post_meta($product_id, ['_jl_shipping_fee', 'shipping_fee'], 0)) * $quantity;
+        if (function_exists('jl_product_delivery_config') && jl_product_delivery_config((int)$product_id)['email_mode'] === 'required') $email_required = true;
     }
+    $email = sanitize_email((string)($shipping['email'] ?? ''));
+    if ($email_required && !is_email($email)) return new WP_Error('jl_checkout_email_required', '该订单包含自动发货商品，请填写有效邮箱。');
     $order = jl_create_order($user_id, 'cart', $items, [
         'shipping_fee' => $shipping_fee,
         'coupon_code' => jl_clean_text($shipping['coupon_code'] ?? '', 80),
         'shipping' => [
             'name' => jl_clean_text($shipping['name'] ?? '', 80),
             'phone' => jl_clean_text($shipping['phone'] ?? '', 40),
+            'email' => $email,
             'address' => jl_clean_text($shipping['address'] ?? '', 500),
         ],
     ]);
