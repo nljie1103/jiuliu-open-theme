@@ -19,15 +19,11 @@ function jl_asset_url(string $value): string
 
 function jl_get_logo_url(): string
 {
-    $custom_logo_id = (int) get_theme_mod('custom_logo');
-    if ($custom_logo_id) {
-        $url = wp_get_attachment_image_url($custom_logo_id, 'full');
-        if ($url) {
-            return $url;
-        }
-    }
-
-    return jl_asset_url((string) jl_get_option('logo_src', ''));
+    $configured=(string)jl_get_theme_value('site_logo','');
+    if($configured!=='')return jl_asset_url($configured);
+    $custom_logo_id=(int)get_theme_mod('custom_logo');
+    if($custom_logo_id){$url=wp_get_attachment_image_url($custom_logo_id,'full');if($url)return $url;}
+    return '';
 }
 
 function jl_get_legacy_slides(): array
@@ -62,7 +58,7 @@ function jl_get_legacy_slides(): array
 
 function jl_get_slider_interval(): int
 {
-    $seconds = (int) jl_get_nested_option('header_slider_option', ['interval'], 6);
+    $seconds = (int) jl_get_theme_value('hero_interval', 6);
     return max(2, min(60, $seconds)) * 1000;
 }
 
@@ -99,9 +95,10 @@ function jl_reading_time(int $post_id=0): int
 
 function jl_should_show_sidebar(string $context='archive'): bool
 {
-    if (!jl_value_enabled(jl_get_theme_value('sidebar_enabled',true))) return false;
-    $key=match($context){'home'=>'sidebar_home','search'=>'sidebar_search','single'=>'single_sidebar',default=>'sidebar_archive'};
-    return jl_value_enabled(jl_get_theme_value($key,true)) && is_active_sidebar('primary-sidebar');
+    if(!jl_value_enabled(jl_get_theme_value('sidebar_enabled',true)))return false;
+    if(is_singular()){ $appearance=jl_get_page_appearance(); if(($appearance['sidebar']??'inherit')==='none')return false; if(in_array(($appearance['sidebar']??'inherit'),['left','right'],true))return is_active_sidebar('primary-sidebar'); }
+    $key=match($context){'home'=>'sidebar_home','search'=>'sidebar_search','single'=>'single_sidebar','page'=>'sidebar_page','forum'=>'sidebar_forum','shop'=>'sidebar_shop',default=>'sidebar_archive'};
+    return jl_value_enabled(jl_get_theme_value($key,true))&&is_active_sidebar('primary-sidebar');
 }
 
 function jl_layout_classes(string $context='archive'): string

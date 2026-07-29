@@ -14,7 +14,7 @@ add_action('after_setup_theme', static function (): void {
 });
 
 add_action('widgets_init', static function (): void {
-    foreach (['primary-sidebar' => __('主侧边栏', 'jiuliu-open'), 'footer-1' => __('底部区域一', 'jiuliu-open'), 'footer-2' => __('底部区域二', 'jiuliu-open')] as $id => $name) {
+    foreach (['primary-sidebar' => __('主侧边栏', 'jiuliu-open'), 'footer-1' => __('底部区域一', 'jiuliu-open'), 'footer-2' => __('底部区域二', 'jiuliu-open'), 'footer-3' => __('底部区域三', 'jiuliu-open'), 'footer-4' => __('底部区域四', 'jiuliu-open')] as $id => $name) {
         register_sidebar(['name' => $name, 'id' => $id, 'before_widget' => '<section id="%1$s" class="jl-widget %2$s">', 'after_widget' => '</section>', 'before_title' => '<h2 class="jl-widget__title">', 'after_title' => '</h2>']);
     }
 });
