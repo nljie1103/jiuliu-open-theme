@@ -1,0 +1,25 @@
+{
+  "name": "九流开放主题",
+  "version": "0.3.1",
+  "build_date": "2026-07-29",
+  "source": "independent clean-room implementation continued from verified 0.2.0",
+  "runtime_checks": {
+    "php": "8.4.16",
+    "node": "22.16.0",
+    "mysql_server_available": true,
+    "mysql_version": "8.4.10",
+    "mysqli_available": true,
+    "pdo_mysql_available": true,
+    "wordpress_http_install": true,
+    "innoDB_concurrency_tests": true
+  },
+  "release_tier": "functional alpha / isolated test environment only",
+  "database_version": "0.3.0",
+  "verification_environment": {
+    "os": "Debian 13.3 amd64",
+    "php": "8.4.16",
+    "wordpress": "7.0.2",
+    "mysql": "8.4.10",
+    "engine": "InnoDB"
+  }
+}
