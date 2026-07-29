@@ -36,6 +36,7 @@ $files = [
     '/inc/core/widgets.php',
     '/inc/theme/settings-schema.php',
     '/inc/theme/appearance.php',
+    '/inc/theme/ui.php',
     '/inc/theme/home-builder.php',
     '/inc/theme/setup.php',
     '/inc/theme/post-types.php',

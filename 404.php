@@ -1,1 +1,1 @@
-<?php get_header(); ?><div class="jl-container"><section class="jl-empty"><strong>404</strong><h1>页面不存在</h1><p>该页面可能已被移动或删除。</p><a class="jl-button" href="<?php echo esc_url(home_url('/')); ?>">返回首页</a></section></div><?php get_footer(); ?>
+<?php get_header(); ?><div class="jl-container"><section class="jl-empty"><strong>404</strong><h1>页面走丢了</h1><p>你访问的内容可能已被移动、删除或暂时不可用。</p><a class="jl-button" data-jl-ripple href="<?php echo esc_url(home_url('/')); ?>"><?php echo jl_ui_icon('home', 16); ?>返回首页</a></section></div><?php get_footer(); ?>

@@ -1,5 +1,5 @@
 <?php get_header(); ?>
-<div class="jl-container jl-page-wrap">
+<div class="jl-container jl-page-wrap jl-user-page">
 <?php if (!is_user_logged_in()) : ?>
 <section class="jl-auth jl-card">
     <h1>登录</h1>
@@ -21,28 +21,33 @@ $nav = [
 ];
 if (jl_value_enabled(jl_get_setting('affiliate_enabled', false))) $nav['affiliate'] = '推广与提现';
 ?>
-<header class="jl-profile">
-    <div><?php echo get_avatar($user->ID, 96); ?></div>
-    <div><h1><?php echo esc_html($user->display_name); ?></h1><p><?php echo esc_html($user->user_email); ?></p>
-        <?php echo do_shortcode('[jl_badges user_id="'.$user->ID.'"]'); ?><div class="jl-muted"><?php echo esc_html(jl_membership_label($membership)); ?> · <?php echo esc_html((string) $counts['followers']); ?> 粉丝 · <?php echo esc_html((string) $counts['following']); ?> 关注</div>
-        <a href="<?php echo esc_url(wp_logout_url(home_url('/'))); ?>">退出登录</a>
-    </div>
-</header>
-<nav class="jl-account-nav"><?php foreach ($nav as $key=>$label) : ?><a class="<?php echo $tab === $key ? 'is-active' : ''; ?>" href="<?php echo esc_url(add_query_arg('tab', $key, home_url('/user/'))); ?>"><?php echo esc_html($label); ?></a><?php endforeach; ?></nav>
-
+<?php
+$tab_icons = ['dashboard'=>'home','orders'=>'package','wallet'=>'wallet','membership'=>'verified','favorites'=>'heart','social'=>'user','connections'=>'shield','identity'=>'verified','submissions'=>'edit','rankings'=>'trend','affiliate'=>'trend','after_sales'=>'reply','downloads'=>'download'];
+?>
+<div class="jl-user-shell">
+<aside class="jl-user-sidebar">
+  <div class="jl-user-summary"><?php echo get_avatar($user->ID, 96); ?><div><h2><?php echo esc_html($user->display_name); ?></h2><p><?php echo esc_html(jl_membership_label($membership)); ?> · <?php echo esc_html((string) $counts['followers']); ?> 粉丝</p><?php echo do_shortcode('[jl_badges user_id="'.$user->ID.'"]'); ?></div></div>
+  <nav class="jl-user-nav"><?php foreach ($nav as $key=>$label) : ?><a class="<?php echo $tab === $key ? 'is-active' : ''; ?>" href="<?php echo esc_url(add_query_arg('tab', $key, home_url('/user/'))); ?>"><?php echo jl_ui_icon($tab_icons[$key] ?? 'more', 16); ?><span><?php echo esc_html($label); ?></span></a><?php endforeach; ?><a href="<?php echo esc_url(wp_logout_url(home_url('/'))); ?>"><?php echo jl_ui_icon('external',16); ?><span>退出登录</span></a></nav>
+</aside>
+<div class="jl-user-content">
 <?php if ($tab === 'dashboard') : ?>
-<section class="jl-card jl-panel"><h2>账户概览</h2><?php echo do_shortcode('[jl_account]'); ?>
-    <div class="jl-dashboard-actions"><?php echo do_shortcode('[jl_signin]'); ?><a class="jl-button jl-button--ghost" href="<?php echo esc_url(home_url('/message/')); ?>">消息中心（<?php echo esc_html((string) jl_notification_unread_count($user->ID)); ?>）</a><a class="jl-button jl-button--ghost" href="<?php echo esc_url(home_url('/cart/')); ?>">购物车（<?php echo esc_html((string) jl_cart_count($user->ID)); ?>）</a></div>
-    <p class="jl-action-message" aria-live="polite"></p>
+<section class="jl-panel"><div class="jl-section-heading"><div><h2>账户概览</h2><p>欢迎回来，查看你的账户资产与社区动态</p></div></div>
+  <div class="jl-dashboard-grid">
+    <div class="jl-dashboard-card"><span class="jl-dashboard-card__icon"><?php echo jl_ui_icon('wallet',18); ?></span><strong>¥<?php echo esc_html((string)$account['balance']); ?></strong><span>账户余额</span></div>
+    <div class="jl-dashboard-card"><span class="jl-dashboard-card__icon"><?php echo jl_ui_icon('star',18); ?></span><strong><?php echo esc_html((string)$account['points']); ?></strong><span>可用积分</span></div>
+    <div class="jl-dashboard-card"><span class="jl-dashboard-card__icon"><?php echo jl_ui_icon('trend',18); ?></span><strong><?php echo esc_html((string)$account['experience']); ?></strong><span>成长经验</span></div>
+    <div class="jl-dashboard-card"><span class="jl-dashboard-card__icon"><?php echo jl_ui_icon('bell',18); ?></span><strong><?php echo esc_html((string)jl_notification_unread_count($user->ID)); ?></strong><span>未读消息</span></div>
+  </div>
+  <div class="jl-dashboard-actions"><?php echo do_shortcode('[jl_signin]'); ?><a class="jl-button jl-button--ghost" href="<?php echo esc_url(home_url('/message/')); ?>"><?php echo jl_ui_icon('bell',15); ?>消息中心</a><a class="jl-button jl-button--ghost" href="<?php echo esc_url(home_url('/cart/')); ?>"><?php echo jl_ui_icon('cart',15); ?>购物车（<?php echo esc_html((string) jl_cart_count($user->ID)); ?>）</a></div>
+  <p class="jl-action-message" aria-live="polite"></p>
 </section>
 
 <?php elseif ($tab === 'orders') : $orders = jl_get_user_orders($user->ID); $gateways = jl_enabled_payment_gateways(); ?>
-<section class="jl-card jl-panel"><h2>我的订单</h2>
-<?php if (!$orders) : ?><p>暂无新系统订单。</p><?php else : ?><div class="jl-order-list">
+<section class="jl-panel"><h2>我的订单</h2>
+<?php if (!$orders) : ?><?php echo jl_ui_empty('暂无订单', '购买内容或商品后，订单会显示在这里。', 'package'); ?><?php else : ?><div class="jl-order-list">
 <?php foreach ($orders as $order) : ?>
-<article class="jl-order">
-    <div><strong><?php echo esc_html($order['subject']); ?></strong><small><?php echo esc_html($order['order_no']); ?> · <?php echo esc_html($order['created_at']); ?></small></div>
-    <div><span class="jl-order-status"><?php echo esc_html($order['status']); ?></span><strong><?php echo esc_html(strtoupper((string)$order['currency'])); ?> <?php echo esc_html($order['total']); ?></strong></div>
+<article class="jl-order-card">
+    <div class="jl-order-card__head"><div><strong><?php echo esc_html($order['subject']); ?></strong><div class="jl-order-card__meta"><span><?php echo esc_html($order['order_no']); ?></span><span><?php echo esc_html($order['created_at']); ?></span><?php echo jl_ui_status_label((string)$order['status']); ?></div></div><div class="jl-order-card__total"><?php echo esc_html(strtoupper((string)$order['currency'])); ?> <?php echo esc_html($order['total']); ?></div></div>
     <div class="jl-order-actions">
     <?php if ($order['status'] === 'pending') : ?>
         <button class="jl-button" data-jl-pay-order data-order-id="<?php echo (int)$order['id']; ?>" data-pay="balance">余额支付</button>
@@ -64,7 +69,7 @@ if (jl_value_enabled(jl_get_setting('affiliate_enabled', false))) $nav['affiliat
 </section>
 
 <?php elseif ($tab === 'wallet') : $ledger = jl_get_account_ledger($user->ID); ?>
-<section class="jl-card jl-panel"><h2>资产与流水</h2><?php echo do_shortcode('[jl_account]'); ?><?php if (!$ledger) : ?><p>暂无流水。</p><?php else : ?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>时间</th><th>资产</th><th>变动</th><th>变动后</th><th>说明</th></tr></thead><tbody><?php foreach ($ledger as $row) : ?><tr><td><?php echo esc_html($row['created_at']); ?></td><td><?php echo esc_html($row['asset']); ?></td><td><?php echo esc_html($row['amount']); ?></td><td><?php echo esc_html($row['balance_after']); ?></td><td><?php echo esc_html($row['note']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
+<section class="jl-card jl-panel"><h2>资产与流水</h2><?php echo do_shortcode('[jl_account]'); ?><?php if (!$ledger) : ?><?php echo jl_ui_empty('暂无账户流水', '资产发生变化后会显示详细记录。', 'wallet'); ?><?php else : ?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>时间</th><th>资产</th><th>变动</th><th>变动后</th><th>说明</th></tr></thead><tbody><?php foreach ($ledger as $row) : ?><tr><td><?php echo esc_html($row['created_at']); ?></td><td><?php echo esc_html($row['asset']); ?></td><td><?php echo esc_html($row['amount']); ?></td><td><?php echo esc_html($row['balance_after']); ?></td><td><?php echo esc_html($row['note']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 
 <?php elseif ($tab === 'membership') : ?>
 <section class="jl-card jl-panel"><h2>会员中心</h2><p>当前：<strong><?php echo esc_html(jl_membership_label($membership)); ?></strong><?php if ($membership['expires_at']) : ?>，到期时间 <?php echo esc_html(get_date_from_gmt($membership['expires_at'], 'Y-m-d H:i:s')); ?><?php endif; ?></p><?php echo do_shortcode('[jl_membership]'); ?></section>
@@ -83,7 +88,7 @@ if (jl_value_enabled(jl_get_setting('affiliate_enabled', false))) $nav['affiliat
 <section class="jl-card jl-panel"><h2>徽章与认证</h2><h3>我的徽章</h3><?php echo do_shortcode('[jl_badges user_id="'.$user->ID.'"]'); ?><h3>认证申请</h3><?php echo do_shortcode('[jl_certification_form]'); ?></section>
 
 <?php elseif ($tab === 'submissions') : $my_posts=get_posts(['post_type'=>'post','author'=>$user->ID,'post_status'=>['publish','pending','draft'],'numberposts'=>100,'orderby'=>'date','order'=>'DESC']); ?>
-<section class="jl-card jl-panel"><div class="jl-section-heading"><h2>我的投稿</h2><a class="jl-button" href="<?php echo esc_url(home_url('/submit/')); ?>">新建投稿</a></div><?php if(!$my_posts):?><p>暂无投稿。</p><?php else:?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>标题</th><th>状态</th><th>时间</th><th></th></tr></thead><tbody><?php foreach($my_posts as $item):?><tr><td><?php echo esc_html($item->post_title);?></td><td><?php echo esc_html($item->post_status);?></td><td><?php echo esc_html($item->post_date);?></td><td><a href="<?php echo esc_url(home_url('/submit/edit/'.$item->ID.'/'));?>">编辑</a><?php if($item->post_status==='publish'):?> · <a href="<?php echo esc_url(get_permalink($item));?>">查看</a><?php endif;?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?></section>
+<section class="jl-card jl-panel"><div class="jl-section-heading"><h2>我的投稿</h2><a class="jl-button" href="<?php echo esc_url(home_url('/submit/')); ?>">新建投稿</a></div><?php if(!$my_posts):?><?php echo jl_ui_empty('暂无投稿', '发布你的第一篇内容。', 'edit'); ?><?php else:?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>标题</th><th>状态</th><th>时间</th><th></th></tr></thead><tbody><?php foreach($my_posts as $item):?><tr><td><?php echo esc_html($item->post_title);?></td><td><?php echo esc_html($item->post_status);?></td><td><?php echo esc_html($item->post_date);?></td><td><a href="<?php echo esc_url(home_url('/submit/edit/'.$item->ID.'/'));?>">编辑</a><?php if($item->post_status==='publish'):?> · <a href="<?php echo esc_url(get_permalink($item));?>">查看</a><?php endif;?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?></section>
 
 <?php elseif ($tab === 'rankings') : ?>
 <section class="jl-card jl-panel"><h2>用户排行榜</h2><h3>经验排行</h3><?php echo do_shortcode('[jl_ranking metric="experience" limit="20"]');?><h3>粉丝排行</h3><?php echo do_shortcode('[jl_ranking metric="followers" limit="20"]');?></section>
@@ -95,8 +100,9 @@ if (jl_value_enabled(jl_get_setting('affiliate_enabled', false))) $nav['affiliat
 <section class="jl-card jl-panel"><h2>我的售后</h2><?php if (!$sales) : ?><p>暂无售后申请。可在“订单”中对已支付订单发起换货、维修或退款申请。</p><?php else : ?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>售后单</th><th>订单</th><th>类型</th><th>状态</th><th>原因</th><th>处理说明</th><th>申请时间</th></tr></thead><tbody><?php foreach ($sales as $row) : ?><tr><td>#<?php echo (int)$row['id']; ?></td><td>#<?php echo (int)$row['order_id']; ?></td><td><?php echo esc_html($row['type']); ?></td><td><?php echo esc_html($row['status']); ?></td><td><?php echo esc_html($row['reason']); ?></td><td><?php echo esc_html((string)($row['admin_note']??'')); ?></td><td><?php echo esc_html($row['created_at']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 
 <?php elseif ($tab === 'downloads') : global $wpdb; $logs = $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . jl_db_table('download_logs') . ' WHERE user_id=%d ORDER BY id DESC LIMIT 50', $user->ID), ARRAY_A); ?>
-<section class="jl-card jl-panel"><h2>下载记录</h2><?php if (!$logs) : ?><p>暂无下载记录。</p><?php else : ?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>资源</th><th>附件序号</th><th>时间</th></tr></thead><tbody><?php foreach ($logs as $row) : ?><tr><td><a href="<?php echo esc_url(get_permalink((int) $row['post_id'])); ?>"><?php echo esc_html(get_the_title((int) $row['post_id'])); ?></a></td><td><?php echo esc_html((string) ((int) $row['attachment_index'] + 1)); ?></td><td><?php echo esc_html($row['created_at']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
+<section class="jl-card jl-panel"><h2>下载记录</h2><?php if (!$logs) : ?><?php echo jl_ui_empty('暂无下载记录', '下载资源后会显示在这里。', 'download'); ?><?php else : ?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>资源</th><th>附件序号</th><th>时间</th></tr></thead><tbody><?php foreach ($logs as $row) : ?><tr><td><a href="<?php echo esc_url(get_permalink((int) $row['post_id'])); ?>"><?php echo esc_html(get_the_title((int) $row['post_id'])); ?></a></td><td><?php echo esc_html((string) ((int) $row['attachment_index'] + 1)); ?></td><td><?php echo esc_html($row['created_at']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 <?php endif; ?>
+</div></div>
 <?php endif; ?>
 </div>
 <?php get_footer(); ?>

@@ -2,9 +2,11 @@
 Theme Name: 九流开放主题
 Theme URI: https://jiuliu.org
 Author: Jiuliu
-Description: 独立编写的 WordPress 综合主题。0.7.0 重构完整外观控制台、页面级布局、首页模块、响应式与深色样式；业务功能沿用 0.6.0，仍需在隔离测试站验收。
-Version: 0.7.0
+Description: 独立编写的 WordPress 综合主题。0.8.0 引入独立开源的九流 UI 2.0 设计系统，重构导航、首页、文章、商城、社区、用户中心、移动端与深色模式。
+Version: 0.8.0
 Requires at least: 6.0
 Requires PHP: 8.0
+License: GPL-2.0-or-later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Text Domain: jiuliu-open
 */
