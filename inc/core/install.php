@@ -50,6 +50,12 @@ function jl_install_schema(): void
     $shipping_events = jl_db_table('shipping_events');
     $refund_allocations = jl_db_table('refund_allocations');
     $forum_metrics = jl_db_table('forum_metrics');
+    $after_sale_evidence = jl_db_table('after_sale_evidence');
+    $after_sale_audit = jl_db_table('after_sale_audit');
+    $tracking_cache = jl_db_table('tracking_cache');
+    $rate_limits = jl_db_table('rate_limits');
+    $security_events = jl_db_table('security_events');
+    $search_queue = jl_db_table('search_queue');
 
     $sql = [];
     $sql[] = "CREATE TABLE {$accounts} (
@@ -319,6 +325,11 @@ function jl_install_schema(): void
         created_at datetime NOT NULL,
         updated_at datetime NULL,
         processed_at datetime NULL,
+        first_response_due_at datetime NULL,
+        resolve_due_at datetime NULL,
+        first_responded_at datetime NULL,
+        resolved_at datetime NULL,
+        sla_state varchar(30) NOT NULL DEFAULT 'on_time',
         PRIMARY KEY  (id),
         KEY order_status (order_id,status),
         KEY user_status (user_id,status),
@@ -372,6 +383,93 @@ function jl_install_schema(): void
         KEY tracking (company,tracking_no)
     ) {$charset};";
 
+
+
+    $sql[] = "CREATE TABLE {$after_sale_evidence} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        after_sale_id bigint(20) unsigned NOT NULL,
+        attachment_id bigint(20) unsigned NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        context varchar(30) NOT NULL DEFAULT 'request',
+        mime_type varchar(120) NOT NULL DEFAULT '',
+        file_size bigint(20) unsigned NOT NULL DEFAULT 0,
+        sha256 char(64) NOT NULL DEFAULT '',
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY sale_attachment_context (after_sale_id,attachment_id,context),
+        KEY sale_id (after_sale_id,id),
+        KEY attachment_id (attachment_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$after_sale_audit} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        after_sale_id bigint(20) unsigned NOT NULL,
+        actor_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        action varchar(80) NOT NULL,
+        payload longtext NULL,
+        ip_hash char(64) NOT NULL DEFAULT '',
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        KEY sale_id (after_sale_id,id),
+        KEY action_created (action,created_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$tracking_cache} (
+        shipping_event_id bigint(20) unsigned NOT NULL,
+        provider varchar(40) NOT NULL,
+        status varchar(40) NOT NULL DEFAULT 'in_transit',
+        events longtext NULL,
+        raw_payload longtext NULL,
+        checked_at datetime NOT NULL,
+        next_check_at datetime NULL,
+        PRIMARY KEY  (shipping_event_id),
+        KEY next_check_at (next_check_at),
+        KEY provider_status (provider,status)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$rate_limits} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        scope varchar(50) NOT NULL,
+        identity_hash char(64) NOT NULL,
+        window_start bigint(20) unsigned NOT NULL,
+        hits int(10) unsigned NOT NULL DEFAULT 0,
+        expires_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY scope_identity_window (scope,identity_hash,window_start),
+        KEY expires_at (expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$security_events} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        event_type varchar(80) NOT NULL,
+        severity varchar(20) NOT NULL DEFAULT 'info',
+        user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        ip_hash char(64) NOT NULL DEFAULT '',
+        agent_hash char(64) NOT NULL DEFAULT '',
+        request_path varchar(255) NOT NULL DEFAULT '',
+        context longtext NULL,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        KEY type_created (event_type,created_at),
+        KEY severity_created (severity,created_at),
+        KEY user_created (user_id,created_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$search_queue} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        object_type varchar(30) NOT NULL,
+        object_id bigint(20) unsigned NOT NULL,
+        operation varchar(20) NOT NULL DEFAULT 'upsert',
+        status varchar(20) NOT NULL DEFAULT 'pending',
+        attempts int(10) unsigned NOT NULL DEFAULT 0,
+        last_error text NULL,
+        available_at datetime NOT NULL,
+        created_at datetime NOT NULL,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY object_operation (object_type,object_id,operation),
+        KEY status_available (status,available_at)
+    ) {$charset};";
 
     $sql[] = "CREATE TABLE {$payment_attempts} (
         id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
