@@ -54,8 +54,8 @@ foreach(['comment_post','edit_comment','deleted_comment','trashed_comment','untr
 add_action('jl_favorite_added',static function(int $user,string $type,int $id):void{if($type==='forum_post')jl_rebuild_forum_metrics($id);},20,3);
 add_action('jl_favorite_removed',static function(int $user,string $type,int $id):void{if($type==='forum_post')jl_rebuild_forum_metrics($id);},20,3);
 add_action('jl_poll_voted',static fn(int $post_id)=>jl_rebuild_forum_metrics($post_id),20,1);
-add_action('save_post_forum_post',static function(int $post_id,WP_Post $post,bool $update):void{if(!wp_is_post_revision($post_id)&&$post->post_status==='publish'){jl_rebuild_forum_metrics($post_id);jl_meili_sync_forum_post($post_id);}},40,3);
-add_action('before_delete_post',static function(int $post_id):void{if(get_post_type($post_id)==='forum_post'){global $wpdb;$wpdb->delete(jl_db_table('forum_metrics'),['post_id'=>$post_id],['%d']);jl_meili_delete_forum_post($post_id);}},20);
+add_action('save_post_forum_post',static function(int $post_id,WP_Post $post,bool $update):void{if(!wp_is_post_revision($post_id)&&$post->post_status==='publish'){jl_rebuild_forum_metrics($post_id);if(!function_exists('jl_search_queue_add'))jl_meili_sync_forum_post($post_id);}},40,3);
+add_action('before_delete_post',static function(int $post_id):void{if(get_post_type($post_id)==='forum_post'){global $wpdb;$wpdb->delete(jl_db_table('forum_metrics'),['post_id'=>$post_id],['%d']);if(!function_exists('jl_search_queue_add'))jl_meili_delete_forum_post($post_id);}},20);
 
 function jl_forum_rebuild_batch(int $limit=200): int
 {
@@ -129,3 +129,73 @@ add_filter('jl_theme_settings_schema',static function(array $schema):array{
         'meili_timeout'=>['label'=>'搜索超时','type'=>'number','default'=>5,'min'=>2,'max'=>30,'unit'=>'秒','depends'=>['meili_enabled'=>true]],
     ]];return $schema;
 });
+
+/** 0.10 search service health, configuration, and durable indexing queue. */
+function jl_meili_health(): array|WP_Error
+{
+    return jl_meili_request('GET','health');
+}
+
+function jl_meili_configure_forum_index(): true|WP_Error
+{
+    $index=rawurlencode(jl_meili_index_name());
+    $settings=[
+        'searchableAttributes'=>['title','content','excerpt','author','topics'],
+        'filterableAttributes'=>['author_id','topics','created_at'],
+        'sortableAttributes'=>['score','created_at','updated_at','comments','favorites','views'],
+        'rankingRules'=>['words','typo','proximity','attribute','sort','exactness','score:desc'],
+        'pagination'=>['maxTotalHits'=>max(1000,min(1000000,(int)jl_get_setting('meili_max_hits',100000)))],
+    ];
+    $result=jl_meili_request('PATCH','indexes/'.$index.'/settings',$settings);
+    return is_wp_error($result)?$result:true;
+}
+
+function jl_search_queue_add(string $object_type,int $object_id,string $operation='upsert'): void
+{
+    global $wpdb;$operation=in_array($operation,['upsert','delete'],true)?$operation:'upsert';$now=jl_now_mysql();
+    $wpdb->query($wpdb->prepare(
+        'INSERT INTO '.jl_db_table('search_queue').' (object_type,object_id,operation,status,attempts,last_error,available_at,created_at,updated_at) VALUES (%s,%d,%s,\'pending\',0,\'\',%s,%s,%s) ON DUPLICATE KEY UPDATE status=\'pending\',attempts=0,last_error=\'\',available_at=VALUES(available_at),updated_at=VALUES(updated_at)',
+        sanitize_key($object_type),$object_id,$operation,$now,$now,$now
+    ));
+}
+
+function jl_process_search_queue(int $limit=100): array
+{
+    if(!jl_meili_enabled())return ['processed'=>0,'failed'=>0,'disabled'=>true];
+    global $wpdb;$table=jl_db_table('search_queue');$limit=max(1,min(500,$limit));$processed=0;$failed=0;
+    $ids=$wpdb->get_col($wpdb->prepare("SELECT id FROM {$table} WHERE status IN ('pending','failed') AND available_at<=%s ORDER BY id ASC LIMIT %d",jl_now_mysql(),$limit));
+    foreach((array)$ids as $queue_id){
+        $result=jl_db_transaction(static function()use($wpdb,$table,$queue_id){
+            $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d FOR UPDATE",(int)$queue_id),ARRAY_A);if(!$row||!in_array($row['status'],['pending','failed'],true))return true;
+            $wpdb->update($table,['status'=>'processing','attempts'=>(int)$row['attempts']+1,'updated_at'=>jl_now_mysql()],['id'=>(int)$queue_id],['%s','%d','%s'],['%d']);
+            if($row['object_type']!=='forum_post')$operation=new WP_Error('jl_search_object','不支持的索引对象。');
+            elseif($row['operation']==='delete')$operation=jl_meili_request('DELETE','indexes/'.rawurlencode(jl_meili_index_name()).'/documents/'.(int)$row['object_id']);
+            elseif(get_post_status((int)$row['object_id'])!=='publish')$operation=jl_meili_request('DELETE','indexes/'.rawurlencode(jl_meili_index_name()).'/documents/'.(int)$row['object_id']);
+            else $operation=jl_meili_request('POST','indexes/'.rawurlencode(jl_meili_index_name()).'/documents',[jl_meili_forum_document((int)$row['object_id'])]);
+            if(is_wp_error($operation)){
+                $attempt=(int)$row['attempts']+1;$wpdb->update($table,['status'=>'failed','last_error'=>jl_clean_text($operation->get_error_message(),1000),'available_at'=>gmdate('Y-m-d H:i:s',time()+min(DAY_IN_SECONDS,(2**min(10,$attempt))*60)),'updated_at'=>jl_now_mysql()],['id'=>(int)$queue_id],['%s','%s','%s','%s'],['%d']);return $operation;
+            }
+            $wpdb->delete($table,['id'=>(int)$queue_id],['%d']);return true;
+        });
+        if(is_wp_error($result))$failed++;else$processed++;
+    }
+    return ['processed'=>$processed,'failed'=>$failed,'disabled'=>false];
+}
+
+add_action('save_post_forum_post',static function(int $post_id,WP_Post $post):void{if(!wp_is_post_revision($post_id))jl_search_queue_add('forum_post',$post_id,$post->post_status==='publish'?'upsert':'delete');},50,2);
+add_action('before_delete_post',static function(int $post_id):void{if(get_post_type($post_id)==='forum_post')jl_search_queue_add('forum_post',$post_id,'delete');},50);
+add_action('jl_hourly_maintenance',static fn()=>jl_process_search_queue(max(10,min(500,(int)jl_get_setting('meili_queue_batch',200)))),90);
+
+add_action('wp_ajax_jl_meili_diagnostics',static function():void{
+    jl_verify_ajax_nonce();if(!current_user_can('manage_options'))wp_send_json_error(['message'=>'没有权限。'],403);
+    $health=jl_meili_health();$configured=is_wp_error($health)?$health:jl_meili_configure_forum_index();
+    if(is_wp_error($configured))wp_send_json_error(['message'=>$configured->get_error_message()],502);
+    wp_send_json_success(['health'=>$health,'queue'=>jl_process_search_queue(50)]);
+});
+
+add_filter('jl_theme_settings_schema',static function(array $schema):array{
+    if(isset($schema['forum_intelligence']['fields'])){
+        $schema['forum_intelligence']['fields']['meili_max_hits']=['label'=>'最大可检索结果','type'=>'number','default'=>100000,'min'=>1000,'max'=>1000000,'depends'=>['meili_enabled'=>true]];
+        $schema['forum_intelligence']['fields']['meili_queue_batch']=['label'=>'每批同步数量','type'=>'number','default'=>200,'min'=>10,'max'=>500,'depends'=>['meili_enabled'=>true]];
+    }return $schema;
+},20);

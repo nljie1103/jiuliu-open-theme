@@ -5,8 +5,8 @@
 ```bash
 python3 tools/build-release.py \
   --source ./jiuliu-open-theme \
-  --output ./jiuliu-open-theme-0.9.0.zip
-sha256sum ./jiuliu-open-theme-0.9.0.zip
+  --output ./jiuliu-open-theme-0.10.0.zip
+sha256sum ./jiuliu-open-theme-0.10.0.zip
 ```
 
 构建器会按路径排序、使用固定 ZIP 时间戳并统一文件权限。相同源码应生成相同 SHA-256。发布前还应运行：

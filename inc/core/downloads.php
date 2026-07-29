@@ -59,10 +59,13 @@ function jl_download_daily_limited(int $user_id): bool
     global $wpdb;
     $table = jl_db_table('download_logs');
     $start = gmdate('Y-m-d 00:00:00');
+    $statuses = array_values(array_filter(array_map('sanitize_key', function_exists('jl_download_counted_statuses') ? jl_download_counted_statuses() : ['completed'])));
+    if (!$statuses) $statuses = ['completed'];
+    $placeholders = implode(',', array_fill(0, count($statuses), '%s'));
+    $params = array_merge([$user_id], $statuses, [$start]);
     $count = (int) $wpdb->get_var($wpdb->prepare(
-        "SELECT COUNT(*) FROM {$table} WHERE user_id=%d AND status='completed' AND created_at>=%s",
-        $user_id,
-        $start
+        "SELECT COUNT(*) FROM {$table} WHERE user_id=%d AND status IN ({$placeholders}) AND created_at>=%s",
+        ...$params
     ));
     return $count >= $limit;
 }
@@ -259,7 +262,11 @@ function jl_stream_download_file(array $source, array $download): never
 {
     $path = (string) $source['path'];
     $size = (int) filesize($path);
-    $range = jl_parse_download_range($size);
+    $pre_ranged = !empty($source['pre_ranged']);
+    if (!$pre_ranged && function_exists('jl_try_download_offload') && jl_download_offload_mode() !== 'php' && jl_try_download_offload($source, $download)) exit;
+    $range = $pre_ranged
+        ? ['start'=>0,'end'=>max(0,$size-1),'length'=>$size,'status'=>206]
+        : jl_parse_download_range($size);
     if (is_wp_error($range)) {
         status_header(416); header('Content-Range: bytes */' . $size); jl_finish_download_log((int)$download['log_id'],'failed',0,$size); wp_die(esc_html($range->get_error_message()));
     }
@@ -274,7 +281,10 @@ function jl_stream_download_file(array $source, array $download): never
     header('Accept-Ranges: bytes');
     header('X-Content-Type-Options: nosniff');
     header('Content-Length: ' . (int) $range['length']);
-    if ((int)$range['status'] === 206) header('Content-Range: bytes ' . $range['start'] . '-' . $range['end'] . '/' . $size);
+    if ($pre_ranged) {
+        $total = max((int)($source['total_size'] ?? 0), (int)($source['range_end'] ?? 0) + 1);
+        header('Content-Range: bytes ' . (int)$source['range_start'] . '-' . (int)$source['range_end'] . '/' . ($total > 0 ? $total : '*'));
+    } elseif ((int)$range['status'] === 206) header('Content-Range: bytes ' . $range['start'] . '-' . $range['end'] . '/' . $size);
     fseek($handle, (int) $range['start']);
     $remaining = (int) $range['length'];
     $sent = 0; $chunk = 64 * 1024; $started = microtime(true);
@@ -294,7 +304,8 @@ function jl_stream_download_file(array $source, array $download): never
     fclose($handle);
     if (!empty($source['temporary'])) @unlink($path);
     $status = $sent === (int)$range['length'] ? 'completed' : 'interrupted';
-    jl_finish_download_log((int)$download['log_id'],$status,$sent,$size);
+    $logged_size = $pre_ranged ? max((int)($source['total_size'] ?? 0), $size) : $size;
+    jl_finish_download_log((int)$download['log_id'],$status,$sent,$logged_size);
     if ($status === 'completed') do_action('jl_resource_downloaded',(int)$download['user_id'],(int)$download['post_id'],(int)$download['attachment_index'],$sent);
     exit;
 }
@@ -309,7 +320,15 @@ function jl_handle_download_request(string $token): never
         jl_finish_download_log((int)$download['log_id'],'redirected',0,0);
         wp_safe_redirect((string)$download['url'],302,'Jiuliu Open Theme'); exit;
     }
-    $source = jl_resolve_download_source($download);
+    $source = null;
+    if (function_exists('jl_resolve_remote_range_source') && empty($download['attachment_id']) && jl_is_http_url((string)($download['url'] ?? '')) && !empty($_SERVER['HTTP_RANGE'])) {
+        $source = jl_resolve_remote_range_source($download);
+        if (is_wp_error($source) && !in_array($source->get_error_code(), ['jl_remote_no_range','jl_remote_range_disabled'], true)) {
+            jl_finish_download_log((int)$download['log_id'],'failed',0,0);
+            wp_die(esc_html($source->get_error_message()),'下载失败',['response'=>502]);
+        }
+    }
+    if (!is_array($source)) $source = jl_resolve_download_source($download);
     if (is_wp_error($source)) { jl_finish_download_log((int)$download['log_id'],'failed',0,0); wp_die(esc_html($source->get_error_message()),'下载失败',['response'=>502]); }
     if ($source['path'] === '') { jl_finish_download_log((int)$download['log_id'],'redirected',0,0); wp_safe_redirect((string)$source['url'],302,'Jiuliu Open Theme'); exit; }
     jl_stream_download_file($source,$download);

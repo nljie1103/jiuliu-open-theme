@@ -153,6 +153,11 @@ function jl_create_after_sale(int $order_id, int $user_id, string $type, string 
     $type = in_array($type, ['refund','exchange','repair'], true) ? $type : 'refund';
     $reason = sanitize_textarea_field($reason);
     if ($reason === '') return new WP_Error('jl_after_sale_reason', '请填写售后原因。');
+    if (function_exists('jl_validate_after_sale_evidence_ids')) {
+        $validated_evidence = jl_validate_after_sale_evidence_ids($evidence_ids, $user_id);
+        if (is_wp_error($validated_evidence)) return $validated_evidence;
+        $evidence_ids = $validated_evidence;
+    }
     global $wpdb;
     return jl_db_transaction(static function() use ($wpdb,$order_id,$user_id,$type,$reason,$items,$evidence_ids) {
         $order = jl_get_order($order_id, true);
@@ -166,7 +171,7 @@ function jl_create_after_sale(int $order_id, int $user_id, string $type, string 
         if (in_array($type, ['exchange','repair'], true)) {
             foreach ($normalized['allocations'] as $allocation) if ($allocation['item_type'] !== 'product') return new WP_Error('jl_after_sale_physical_only', '换货或维修仅支持商品订单。');
         }
-        $evidence = array_slice(array_values(array_unique(array_filter(array_map('intval',$evidence_ids), static fn(int $id):bool => get_post_type($id)==='attachment'))),0,12);
+        $evidence = array_values(array_unique(array_filter(array_map('intval',$evidence_ids))));
         $now = jl_now_mysql();
         $ok = $wpdb->insert(jl_db_table('after_sales'), [
             'order_id'=>$order_id,'user_id'=>$user_id,'type'=>$type,'status'=>'requested','reason'=>$reason,
@@ -198,7 +203,13 @@ function jl_add_after_sale_message(int $after_sale_id, int $user_id, string $mes
     $sale = jl_get_after_sale($after_sale_id);
     if (!$sale || !jl_user_can_view_after_sale($sale,$user_id)) return new WP_Error('jl_after_sale_forbidden', '无权访问该售后单。');
     $message = sanitize_textarea_field($message);
-    $attachments = array_slice(array_values(array_unique(array_filter(array_map('intval',$attachment_ids), static fn(int $id):bool => get_post_type($id)==='attachment'))),0,12);
+    if (function_exists('jl_validate_after_sale_evidence_ids')) {
+        $validated_attachments = jl_validate_after_sale_evidence_ids($attachment_ids, $user_id);
+        if (is_wp_error($validated_attachments)) return $validated_attachments;
+        $attachments = $validated_attachments;
+    } else {
+        $attachments = array_slice(array_values(array_unique(array_filter(array_map('intval',$attachment_ids), static fn(int $id):bool => get_post_type($id)==='attachment'))),0,12);
+    }
     if ($message === '' && !$attachments) return new WP_Error('jl_after_sale_message_empty', '消息内容不能为空。');
     $visibility = in_array($visibility,['both','admin'],true) ? $visibility : 'both';
     global $wpdb;

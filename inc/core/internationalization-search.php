@@ -5,14 +5,17 @@ defined('ABSPATH') || exit;
 
 function jl_supported_locales(): array
 {
-    return apply_filters('jl_supported_locales', ['zh_CN'=>'简体中文','en_US'=>'English']);
+    return apply_filters('jl_supported_locales', ['zh_CN'=>'简体中文','zh_TW'=>'繁體中文','en_US'=>'English','ja'=>'日本語','ko_KR'=>'한국어']);
 }
 
 function jl_selected_frontend_locale(): string
 {
-    $allowed=array_keys(jl_supported_locales());$cookie=sanitize_text_field((string)($_COOKIE['jl_front_locale']??''));
+    $allowed=array_keys(function_exists('jl_enabled_locales') ? jl_enabled_locales() : jl_supported_locales());
+    $query=sanitize_text_field((string)($_GET['jl_lang']??''));
+    if(in_array($query,$allowed,true))return $query;
+    $cookie=sanitize_text_field((string)($_COOKIE['jl_front_locale']??''));
     if(in_array($cookie,$allowed,true))return $cookie;
-    $configured=function_exists('jl_get_theme_value')?(string)jl_get_theme_value('frontend_locale','zh_CN'):'zh_CN';return in_array($configured,$allowed,true)?$configured:'zh_CN';
+    $configured=function_exists('jl_get_theme_value')?(string)jl_get_theme_value('frontend_locale','zh_CN'):'zh_CN';return in_array($configured,$allowed,true)?$configured:(string)($allowed[0]??'zh_CN');
 }
 
 add_filter('locale',static function(string $locale):string{
@@ -21,9 +24,9 @@ add_filter('locale',static function(string $locale):string{
 },50);
 
 add_action('init',static function():void{
-    if(!isset($_GET['jl_lang']))return;$locale=sanitize_text_field((string)$_GET['jl_lang']);if(!array_key_exists($locale,jl_supported_locales()))return;
+    if(!isset($_GET['jl_lang']))return;$locale=sanitize_text_field((string)$_GET['jl_lang']);$allowed=function_exists('jl_enabled_locales')?jl_enabled_locales():jl_supported_locales();if(!array_key_exists($locale,$allowed))return;
     setcookie('jl_front_locale',$locale,['expires'=>time()+YEAR_IN_SECONDS,'path'=>COOKIEPATH?:'/','domain'=>COOKIE_DOMAIN,'secure'=>is_ssl(),'httponly'=>true,'samesite'=>'Lax']);
-    wp_safe_redirect(remove_query_arg('jl_lang'));exit;
+    if((string)jl_get_theme_value('language_url_strategy','query')==='cookie'){wp_safe_redirect(remove_query_arg('jl_lang'));exit;}
 },1);
 
 function jl_currency_config(): array
@@ -39,7 +42,7 @@ function jl_format_money(float|int|string $base_amount,?array $snapshot=null): s
 
 function jl_language_switcher_shortcode(): string
 {
-    $current=jl_selected_frontend_locale();$html='<nav class="jl-language-switcher" aria-label="语言">';foreach(jl_supported_locales() as $locale=>$label)$html.='<a class="'.($current===$locale?'is-active':'').'" href="'.esc_url(add_query_arg('jl_lang',$locale,jl_current_url())).'">'.esc_html($label).'</a>';return $html.'</nav>';
+    $current=jl_selected_frontend_locale();$html='<nav class="jl-language-switcher" aria-label="'.esc_attr(function_exists('jl_tr')?jl_tr('language','语言'):'语言').'">';foreach((function_exists('jl_enabled_locales')?jl_enabled_locales():jl_supported_locales()) as $locale=>$label)$html.='<a class="'.($current===$locale?'is-active':'').'" href="'.esc_url(add_query_arg('jl_lang',$locale,jl_current_url())).'">'.esc_html($label).'</a>';return $html.'</nav>';
 }
 add_shortcode('jl_language_switcher','jl_language_switcher_shortcode');
 
