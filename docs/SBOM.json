@@ -1,15 +1,15 @@
 {
   "bomFormat": "CycloneDX-inspired minimal JSON",
   "specVersion": "1.0-local",
-  "serialNumber": "urn:uuid:jiuliu-open-theme-0.10.0",
+  "serialNumber": "urn:uuid:jiuliu-open-theme-0.11.0",
   "metadata": {
     "component": {
       "type": "wordpress-theme",
       "name": "jiuliu-open-theme",
-      "version": "0.10.0",
+      "version": "0.11.0",
       "license": "GPL-2.0-or-later"
     },
-    "buildDate": "2026-07-29"
+    "buildDate": "2026-07-30"
   },
   "components": [
     {
@@ -27,7 +27,9 @@
     "Generic JSON logistics provider",
     "Official payment APIs enabled only after administrator configuration",
     "Official OAuth/OIDC endpoints enabled only after administrator configuration",
-    "Remote object storage URLs configured by site administrator"
+    "Remote object storage URLs configured by site administrator",
+    "S3-compatible object storage with AWS Signature Version 4",
+    "External exchange-rate source configured by site administrator"
   ],
   "commercialThemeAssetsIncluded": false,
   "encryptedOrObfuscatedBusinessCodeIncluded": false

@@ -228,7 +228,7 @@ add_action('rest_api_init', static function (): void {
             if (!$order) {
                 return new WP_Error('jl_order_not_found', '订单不存在。', ['status' => 404]);
             }
-            if (jl_money($payload['amount'] ?? 0) !== jl_money($order['total'])) {
+            if (jl_money($payload['amount'] ?? 0) !== jl_money(jl_order_settlement_amount($order))) {
                 return new WP_Error('jl_amount_mismatch', '支付金额不匹配。', ['status' => 400]);
             }
             $result = jl_mark_order_paid((int) $order['id'], 'custom', jl_clean_text($payload['provider_order_id'] ?? '', 120));

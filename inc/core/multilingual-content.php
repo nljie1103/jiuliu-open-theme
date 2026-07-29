@@ -178,6 +178,23 @@ add_filter('get_term', static function($term) {
     return $term;
 }, 20);
 
+
+function jl_database_string_translation(string $locale,string $key): string
+{
+    global $wpdb;static $cache=[];$cache_key=$locale.'|'.$key;if(array_key_exists($cache_key,$cache))return $cache[$cache_key];
+    $value=$wpdb->get_var($wpdb->prepare('SELECT translated_value FROM '.jl_db_table('string_translations').' WHERE locale=%s AND string_key=%s',$locale,$key));
+    return $cache[$cache_key]=is_string($value)?$value:'';
+}
+
+function jl_set_database_string_translation(string $locale,string $key,string $value): true|WP_Error
+{
+    if(!isset(jl_supported_locales()[$locale])||!preg_match('/^[a-z0-9_.-]{1,191}$/i',$key))return new WP_Error('jl_string_translation_invalid','语言或字符串键无效。');
+    global $wpdb;$value=wp_kses_post($value);$table=jl_db_table('string_translations');
+    if($value===''){$wpdb->delete($table,['locale'=>$locale,'string_key'=>$key],['%s','%s']);return true;}
+    $ok=$wpdb->query($wpdb->prepare("INSERT INTO {$table} (locale,string_key,translated_value,updated_by,updated_at) VALUES (%s,%s,%s,%d,%s) ON DUPLICATE KEY UPDATE translated_value=VALUES(translated_value),updated_by=VALUES(updated_by),updated_at=VALUES(updated_at)",$locale,$key,$value,get_current_user_id(),jl_now_mysql()));
+    return $ok!==false?true:new WP_Error('jl_string_translation_save','界面翻译保存失败。');
+}
+
 function jl_core_string_catalog(): array
 {
     return [
@@ -199,6 +216,8 @@ function jl_core_string_catalog(): array
 function jl_tr(string $key, string $fallback = ''): string
 {
     $locale = jl_content_locale();
+    $database = jl_database_string_translation($locale,$key);
+    if ($database !== '') return $database;
     $custom = get_option('jl_string_translations', []);
     if (is_array($custom) && isset($custom[$locale][$key]) && is_string($custom[$locale][$key]) && $custom[$locale][$key] !== '') return $custom[$locale][$key];
     $catalog = jl_core_string_catalog();

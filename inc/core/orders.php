@@ -183,13 +183,23 @@ function jl_create_order(int $user_id, string $order_type, array $items, array $
         $now = jl_now_mysql();
         $expires_at = gmdate('Y-m-d H:i:s', time() + $expiry_minutes * MINUTE_IN_SECONDS);
         $first = $resolved[0];
+        $currency_snapshot = function_exists('jl_order_currency_snapshot') ? jl_order_currency_snapshot() : ['base_currency'=>'CNY','settlement_currency'=>'CNY','rate'=>1.0,'source'=>'base','locked_at'=>$now];
+        if (!empty($currency_snapshot['error']) && is_wp_error($currency_snapshot['error'])) return $currency_snapshot['error'];
+        if ((float)($currency_snapshot['rate'] ?? 0) <= 0) return new WP_Error('jl_rate_missing', '订单结算汇率不可用。');
 
         $ok = $wpdb->insert($orders, [
             'order_no' => $order_no,
             'user_id' => $user_id,
             'order_type' => jl_clean_text($order_type, 30),
             'status' => 'pending',
-            'currency' => function_exists('jl_currency_config') ? jl_currency_config()['code'] : strtoupper((string) jl_get_setting('payment_currency', 'CNY')),
+            'currency' => (string) $currency_snapshot['base_currency'],
+            'settlement_currency' => (string) $currency_snapshot['settlement_currency'],
+            'exchange_rate' => (string) $currency_snapshot['rate'],
+            'settlement_subtotal' => jl_money(($subtotal + $shipping) * (float) $currency_snapshot['rate']),
+            'settlement_discount' => jl_money($discount * (float) $currency_snapshot['rate']),
+            'settlement_total' => jl_money($total * (float) $currency_snapshot['rate']),
+            'rate_source' => (string) $currency_snapshot['source'],
+            'rate_locked_at' => (string) $currency_snapshot['locked_at'],
             'subtotal' => jl_money($subtotal + $shipping),
             'discount' => jl_money($discount),
             'total' => jl_money($total),
@@ -200,7 +210,7 @@ function jl_create_order(int $user_id, string $order_type, array $items, array $
             'extra' => jl_json_encode(array_merge($extra, ['shipping_fee' => jl_money($shipping), 'currency_snapshot'=>function_exists('jl_currency_config')?jl_currency_config():['code'=>'CNY','symbol'=>'¥','rate'=>1,'position'=>'before']])),
             'created_at' => $now,
             'expires_at' => $expires_at,
-        ], ['%s','%d','%s','%s','%s','%s','%s','%s','%d','%s','%s','%d','%s','%s','%s']);
+        ], ['%s','%d','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%s','%d','%s','%s','%d','%s','%s','%s']);
         if (!$ok) {
             return new WP_Error('jl_order_insert_failed', '订单创建失败。');
         }

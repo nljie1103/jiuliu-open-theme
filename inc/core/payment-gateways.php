@@ -122,7 +122,7 @@ function jl_create_payment_attempt(int $order_id, string $gateway): array|WP_Err
     $request_id = $gateway . ':' . $order_id . ':' . substr(jl_random_token(10), 0, 16);
     $ok = $wpdb->insert($table, [
         'order_id'=>$order_id,'gateway'=>$gateway,'status'=>'created','request_id'=>$request_id,
-        'amount'=>$order['total'],'currency'=>strtoupper((string)$order['currency']),
+        'amount'=>jl_order_settlement_amount($order),'currency'=>jl_order_settlement_currency($order),
         'created_at'=>jl_now_mysql(),'updated_at'=>jl_now_mysql(),
     ], ['%d','%s','%s','%s','%s','%s','%s','%s']);
     if (!$ok) return new WP_Error('jl_payment_attempt_failed','支付尝试创建失败。');
@@ -189,8 +189,8 @@ function jl_mark_payment_event_processed(string $gateway, string $event_id): voi
 
 function jl_assert_gateway_amount(array $order, float|int|string $amount, string $currency): true|WP_Error
 {
-    if (strtoupper($currency) !== strtoupper((string)$order['currency'])) return new WP_Error('jl_currency_mismatch','支付币种与订单不一致。');
-    if (abs((float)$amount - (float)$order['total']) > 0.009) return new WP_Error('jl_amount_mismatch','支付金额与订单不一致。');
+    if (strtoupper($currency) !== jl_order_settlement_currency($order)) return new WP_Error('jl_currency_mismatch','支付币种与订单不一致。');
+    if (abs((float)$amount - (float)jl_order_settlement_amount($order)) > 0.009) return new WP_Error('jl_amount_mismatch','支付金额与订单不一致。');
     return true;
 }
 
@@ -200,7 +200,7 @@ function jl_gateway_start_payment(int $order_id, int $user_id, string $gateway):
     $order=jl_get_order($order_id);
     if (!$order || (int)$order['user_id']!==$user_id) return new WP_Error('jl_order_not_found','订单不存在。');
     if ($order['status']!=='pending') return new WP_Error('jl_order_not_pending','该订单不能发起支付。');
-    if ((float)$order['total']<=0) return new WP_Error('jl_zero_order','零金额订单无需调用外部支付。');
+    if ((float)jl_order_settlement_amount($order)<=0) return new WP_Error('jl_zero_order','零金额订单无需调用外部支付。');
     $attempt=jl_create_payment_attempt($order_id,$gateway);
     if (is_wp_error($attempt)) return $attempt;
     $function='jl_gateway_create_' . $gateway;
@@ -224,7 +224,7 @@ function jl_gateway_create_stripe(array $order, array $attempt): array|WP_Error
 {
     $secret=trim((string)jl_get_setting('stripe_secret_key',''));
     if ($secret==='') return new WP_Error('jl_stripe_config','Stripe Secret Key 未配置。');
-    $currency=strtolower((string)$order['currency']);
+    $currency=strtolower(jl_order_settlement_currency($order));
     $expires=max(time()+1800,min(time()+DAY_IN_SECONDS,strtotime((string)$order['expires_at'].' UTC') ?: time()+1800));
     $body=[
         'mode'=>'payment','client_reference_id'=>(string)$order['order_no'],
@@ -232,7 +232,7 @@ function jl_gateway_create_stripe(array $order, array $attempt): array|WP_Error
         'cancel_url'=>jl_payment_return_url('stripe',['cancelled'=>'1','order_id'=>(int)$order['id']]),
         'expires_at'=>(string)$expires,
         'line_items[0][quantity]'=>'1','line_items[0][price_data][currency]'=>$currency,
-        'line_items[0][price_data][unit_amount]'=>(string)round((float)$order['total']*100),
+        'line_items[0][price_data][unit_amount]'=>(string)round((float)jl_order_settlement_amount($order)*100),
         'line_items[0][price_data][product_data][name]'=>mb_substr((string)$order['subject'],0,120),
         'metadata[order_id]'=>(string)$order['id'],'metadata[order_no]'=>(string)$order['order_no'],
     ];
@@ -270,7 +270,7 @@ function jl_paypal_access_token(): string|WP_Error
 function jl_gateway_create_paypal(array $order,array $attempt):array|WP_Error
 {
     $token=jl_paypal_access_token(); if(is_wp_error($token))return $token;
-    $payload=['intent'=>'CAPTURE','purchase_units'=>[0=>['reference_id'=>(string)$order['id'],'custom_id'=>(string)$order['id'],'invoice_id'=>(string)$order['order_no'],'description'=>mb_substr((string)$order['subject'],0,127),'amount'=>['currency_code'=>strtoupper((string)$order['currency']),'value'=>jl_money($order['total'])]]],'payment_source'=>['paypal'=>['experience_context'=>['return_url'=>jl_payment_return_url('paypal'),'cancel_url'=>jl_payment_return_url('paypal',['cancelled'=>'1']),'user_action'=>'PAY_NOW']]]];
+    $payload=['intent'=>'CAPTURE','purchase_units'=>[0=>['reference_id'=>(string)$order['id'],'custom_id'=>(string)$order['id'],'invoice_id'=>(string)$order['order_no'],'description'=>mb_substr((string)$order['subject'],0,127),'amount'=>['currency_code'=>jl_order_settlement_currency($order),'value'=>jl_money(jl_order_settlement_amount($order))]]],'payment_source'=>['paypal'=>['experience_context'=>['return_url'=>jl_payment_return_url('paypal'),'cancel_url'=>jl_payment_return_url('paypal',['cancelled'=>'1']),'user_action'=>'PAY_NOW']]]];
     $r=jl_http_json('POST',jl_paypal_api_base().'/v2/checkout/orders',['Authorization'=>'Bearer '.$token,'PayPal-Request-Id'=>(string)$attempt['request_id']],$payload);
     if(is_wp_error($r))return $r; $d=$r['data']; $url=''; foreach((array)($d['links']??[]) as $link)if(($link['rel']??'')==='payer-action'||($link['rel']??'')==='approve'){$url=(string)$link['href'];break;}
     if(empty($d['id'])||$url==='')return new WP_Error('jl_paypal_create_failed','PayPal 未返回批准链接。');
@@ -327,7 +327,7 @@ function jl_alipay_api_call(string $method,array $biz,string $response_key):arra
 }
 function jl_gateway_create_alipay(array $order,array $attempt):array|WP_Error
 {
-    $call=jl_alipay_api_call('alipay.trade.precreate',['out_trade_no'=>$order['order_no'],'total_amount'=>jl_money($order['total']),'subject'=>mb_substr((string)$order['subject'],0,256),'timeout_express'=>max(5,(int)jl_get_setting('order_expiry_minutes',30)).'m'],'alipay_trade_precreate_response');if(is_wp_error($call))return $call;$response=$call['data'];if(empty($response['qr_code']))return new WP_Error('jl_alipay_create_failed','支付宝预下单未返回二维码。');return ['provider_order_id'=>(string)($response['out_trade_no']??$order['order_no']),'qr_code'=>(string)$response['qr_code'],'request_payload'=>$call['request'],'response_payload'=>$call['raw']];
+    $call=jl_alipay_api_call('alipay.trade.precreate',['out_trade_no'=>$order['order_no'],'total_amount'=>jl_money(jl_order_settlement_amount($order)),'subject'=>mb_substr((string)$order['subject'],0,256),'timeout_express'=>max(5,(int)jl_get_setting('order_expiry_minutes',30)).'m'],'alipay_trade_precreate_response');if(is_wp_error($call))return $call;$response=$call['data'];if(empty($response['qr_code']))return new WP_Error('jl_alipay_create_failed','支付宝预下单未返回二维码。');return ['provider_order_id'=>(string)($response['out_trade_no']??$order['order_no']),'qr_code'=>(string)$response['qr_code'],'request_payload'=>$call['request'],'response_payload'=>$call['raw']];
 }
 function jl_alipay_query_order(array $order):array|WP_Error
 {
@@ -360,7 +360,7 @@ function jl_gateway_create_wechat(array $order,array $attempt):array|WP_Error
 {
     $appid=trim((string)jl_get_setting('wechat_app_id',''));$mchid=trim((string)jl_get_setting('wechat_mchid',''));if($appid===''||$mchid==='')return new WP_Error('jl_wechat_config','微信支付 AppID 或商户号未配置。');
     if(trim((string)jl_get_setting('wechat_api_v3_key',''))===''||trim((string)jl_get_setting('wechat_platform_cert',''))==='')return new WP_Error('jl_wechat_callback_config','微信 APIv3 密钥或平台证书未配置，无法安全接收付款通知。');
-    $path='/v3/pay/transactions/native';$payload=['appid'=>$appid,'mchid'=>$mchid,'description'=>mb_substr((string)$order['subject'],0,127),'out_trade_no'=>(string)$order['order_no'],'notify_url'=>jl_payment_callback_url('wechat'),'amount'=>['total'=>(int)round((float)$order['total']*100),'currency'=>strtoupper((string)$order['currency'])]];$d=jl_wechat_api_request('POST',$path,$payload);if(is_wp_error($d))return $d;if(empty($d['code_url']))return new WP_Error('jl_wechat_create_failed','微信支付未返回付款码。');
+    $path='/v3/pay/transactions/native';$payload=['appid'=>$appid,'mchid'=>$mchid,'description'=>mb_substr((string)$order['subject'],0,127),'out_trade_no'=>(string)$order['order_no'],'notify_url'=>jl_payment_callback_url('wechat'),'amount'=>['total'=>(int)round((float)jl_order_settlement_amount($order)*100),'currency'=>jl_order_settlement_currency($order)]];$d=jl_wechat_api_request('POST',$path,$payload);if(is_wp_error($d))return $d;if(empty($d['code_url']))return new WP_Error('jl_wechat_create_failed','微信支付未返回付款码。');
     return ['provider_order_id'=>(string)$order['order_no'],'qr_code'=>(string)$d['code_url'],'request_payload'=>$payload,'response_payload'=>$d];
 }
 function jl_wechat_decrypt_resource(array $resource,string $api_v3_key):array|WP_Error
@@ -376,7 +376,7 @@ function jl_gateway_create_epay(array $order,array $attempt):array|WP_Error
 {
     $api=rtrim((string)jl_get_setting('epay_api_url',''),'/');$pid=trim((string)jl_get_setting('epay_pid',''));$key=trim((string)jl_get_setting('epay_key',''));
     if($api===''||$pid===''||$key==='')return new WP_Error('jl_epay_config','易支付接口地址、商户 ID 或密钥未配置。');
-    $params=['pid'=>$pid,'type'=>(string)jl_get_setting('epay_type','alipay'),'out_trade_no'=>$order['order_no'],'notify_url'=>jl_payment_callback_url('epay'),'return_url'=>jl_payment_return_url('epay',['order_id'=>(int)$order['id']]),'name'=>mb_substr((string)$order['subject'],0,127),'money'=>jl_money($order['total']),'sitename'=>get_bloginfo('name')];ksort($params);$query=urldecode(http_build_query($params));$params['sign']=md5($query.$key);$params['sign_type']='MD5';
+    $params=['pid'=>$pid,'type'=>(string)jl_get_setting('epay_type','alipay'),'out_trade_no'=>$order['order_no'],'notify_url'=>jl_payment_callback_url('epay'),'return_url'=>jl_payment_return_url('epay',['order_id'=>(int)$order['id']]),'name'=>mb_substr((string)$order['subject'],0,127),'money'=>jl_money(jl_order_settlement_amount($order)),'sitename'=>get_bloginfo('name')];ksort($params);$query=urldecode(http_build_query($params));$params['sign']=md5($query.$key);$params['sign_type']='MD5';
     return ['provider_order_id'=>(string)$order['order_no'],'checkout_url'=>esc_url_raw($api.'/submit.php?'.http_build_query($params)),'request_payload'=>$params];
 }
 
@@ -430,7 +430,7 @@ function jl_rest_payment_alipay(WP_REST_Request $request):WP_REST_Response|WP_Er
     $configuredApp=trim((string)jl_get_setting('alipay_app_id',''));if($configuredApp!==''&&!hash_equals($configuredApp,(string)($payload['app_id']??'')))return new WP_Error('jl_alipay_app_mismatch','支付宝通知 AppID 不匹配。',['status'=>400]);
     if(!in_array((string)($payload['trade_status']??''),['TRADE_SUCCESS','TRADE_FINISHED'],true))return new WP_REST_Response('success',200,['Content-Type'=>'text/plain']);
     $order=jl_get_order((string)($payload['out_trade_no']??''));if(!$order)return new WP_Error('jl_order_not_found','订单不存在。',['status'=>404]);
-    $paid=jl_gateway_handle_verified_payment('alipay',(string)($payload['notify_id']??$payload['trade_no']??''),(string)$payload['trade_status'],(int)$order['id'],(string)($payload['trade_no']??''),(string)($payload['total_amount']??'0'),(string)($payload['currency']??$order['currency']),$payload);
+    $paid=jl_gateway_handle_verified_payment('alipay',(string)($payload['notify_id']??$payload['trade_no']??''),(string)$payload['trade_status'],(int)$order['id'],(string)($payload['trade_no']??''),(string)($payload['total_amount']??'0'),(string)($payload['currency']??jl_order_settlement_currency($order)),$payload);
     return is_wp_error($paid)?$paid:new WP_REST_Response('success',200,['Content-Type'=>'text/plain']);
 }
 
@@ -454,7 +454,7 @@ function jl_rest_payment_epay(WP_REST_Request $request):WP_REST_Response|WP_Erro
     $configuredPid=trim((string)jl_get_setting('epay_pid',''));if($configuredPid!==''&&!hash_equals($configuredPid,(string)($payload['pid']??'')))return new WP_Error('jl_epay_merchant_mismatch','易支付通知商户 ID 不匹配。',['status'=>400]);
     if((string)($payload['trade_status']??'')!=='TRADE_SUCCESS')return new WP_REST_Response('success',200,['Content-Type'=>'text/plain']);
     $order=jl_get_order((string)($payload['out_trade_no']??''));if(!$order)return new WP_Error('jl_order_not_found','订单不存在。',['status'=>404]);
-    $paid=jl_gateway_handle_verified_payment('epay',(string)($payload['trade_no']??''),'TRADE_SUCCESS',(int)$order['id'],(string)($payload['trade_no']??''),(string)($payload['money']??'0'),(string)$order['currency'],$payload);
+    $paid=jl_gateway_handle_verified_payment('epay',(string)($payload['trade_no']??''),'TRADE_SUCCESS',(int)$order['id'],(string)($payload['trade_no']??''),(string)($payload['money']??'0'),jl_order_settlement_currency($order),$payload);
     return is_wp_error($paid)?$paid:new WP_REST_Response('success',200,['Content-Type'=>'text/plain']);
 }
 
@@ -483,15 +483,15 @@ function jl_gateway_refund_stripe(array $order,array $refund):array|true|WP_Erro
 function jl_gateway_refund_paypal(array $order,array $refund):array|true|WP_Error
 {
     $token=jl_paypal_access_token();if(is_wp_error($token))return $token;if(empty($order['provider_order_id']))return new WP_Error('jl_paypal_refund_config','PayPal Capture ID 缺失。');
-    $r=jl_http_json('POST',jl_paypal_api_base().'/v2/payments/captures/'.rawurlencode((string)$order['provider_order_id']).'/refund',['Authorization'=>'Bearer '.$token,'PayPal-Request-Id'=>'refund-'.$refund['id']],['amount'=>['value'=>jl_money($refund['amount']),'currency_code'=>strtoupper((string)$order['currency'])],'invoice_id'=>(string)$order['order_no'],'note_to_payer'=>mb_substr((string)($refund['reason']??''),0,255)]);if(is_wp_error($r))return $r;$d=$r['data'];return ($d['status']??'')==='COMPLETED'?true:['pending'=>true,'provider_refund_id'=>(string)($d['id']??''),'payload'=>$d];
+    $r=jl_http_json('POST',jl_paypal_api_base().'/v2/payments/captures/'.rawurlencode((string)$order['provider_order_id']).'/refund',['Authorization'=>'Bearer '.$token,'PayPal-Request-Id'=>'refund-'.$refund['id']],['amount'=>['value'=>jl_money(jl_order_settlement_amount($order, (float)$refund['amount'])),'currency_code'=>jl_order_settlement_currency($order)],'invoice_id'=>(string)$order['order_no'],'note_to_payer'=>mb_substr((string)($refund['reason']??''),0,255)]);if(is_wp_error($r))return $r;$d=$r['data'];return ($d['status']??'')==='COMPLETED'?true:['pending'=>true,'provider_refund_id'=>(string)($d['id']??''),'payload'=>$d];
 }
 function jl_gateway_refund_alipay(array $order,array $refund):array|true|WP_Error
 {
-    $call=jl_alipay_api_call('alipay.trade.refund',['out_trade_no'=>(string)$order['order_no'],'refund_amount'=>jl_money($refund['amount']),'out_request_no'=>'JLREF'.(int)$refund['id'],'refund_reason'=>mb_substr((string)($refund['reason']??''),0,256)],'alipay_trade_refund_response');if(is_wp_error($call))return $call;$d=$call['data'];return ($d['fund_change']??'Y')==='Y'?true:['pending'=>true,'provider_refund_id'=>'JLREF'.(int)$refund['id'],'payload'=>$d];
+    $call=jl_alipay_api_call('alipay.trade.refund',['out_trade_no'=>(string)$order['order_no'],'refund_amount'=>jl_money(jl_order_settlement_amount($order, (float)$refund['amount'])),'out_request_no'=>'JLREF'.(int)$refund['id'],'refund_reason'=>mb_substr((string)($refund['reason']??''),0,256)],'alipay_trade_refund_response');if(is_wp_error($call))return $call;$d=$call['data'];return ($d['fund_change']??'Y')==='Y'?true:['pending'=>true,'provider_refund_id'=>'JLREF'.(int)$refund['id'],'payload'=>$d];
 }
 function jl_gateway_refund_wechat(array $order,array $refund):array|true|WP_Error
 {
-    $path='/v3/refund/domestic/refunds';$payload=['out_trade_no'=>(string)$order['order_no'],'out_refund_no'=>'JLREF'.(int)$refund['id'],'reason'=>mb_substr((string)($refund['reason']??''),0,80),'notify_url'=>jl_payment_callback_url('wechat'),'amount'=>['refund'=>(int)round((float)$refund['amount']*100),'total'=>(int)round((float)$order['total']*100),'currency'=>strtoupper((string)$order['currency'])]];$d=jl_wechat_api_request('POST',$path,$payload);if(is_wp_error($d))return $d;return ($d['status']??'')==='SUCCESS'?true:['pending'=>true,'provider_refund_id'=>(string)($d['refund_id']??''),'payload'=>$d];
+    $path='/v3/refund/domestic/refunds';$payload=['out_trade_no'=>(string)$order['order_no'],'out_refund_no'=>'JLREF'.(int)$refund['id'],'reason'=>mb_substr((string)($refund['reason']??''),0,80),'notify_url'=>jl_payment_callback_url('wechat'),'amount'=>['refund'=>(int)round((float)jl_order_settlement_amount($order, (float)$refund['amount'])*100),'total'=>(int)round((float)jl_order_settlement_amount($order)*100),'currency'=>jl_order_settlement_currency($order)]];$d=jl_wechat_api_request('POST',$path,$payload);if(is_wp_error($d))return $d;return ($d['status']??'')==='SUCCESS'?true:['pending'=>true,'provider_refund_id'=>(string)($d['refund_id']??''),'payload'=>$d];
 }
 
 
@@ -500,7 +500,7 @@ function jl_gateway_query_order(int $order_id,int $request_user_id=0):array|WP_E
     $order=jl_get_order($order_id);if(!$order)return new WP_Error('jl_order_not_found','订单不存在。');if($request_user_id>0&&(int)$order['user_id']!==$request_user_id&&!current_user_can('manage_options'))return new WP_Error('jl_order_forbidden','无权查询该订单。');if($order['status']!=='pending')return $order;$gateway=(string)$order['pay_method'];if(!jl_is_external_payment_method($gateway))return new WP_Error('jl_query_method','该订单不是可主动查询的外部支付订单。');global $wpdb;$attempt=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.jl_db_table('payment_attempts').' WHERE order_id=%d AND gateway=%s ORDER BY id DESC LIMIT 1',$order_id,$gateway),ARRAY_A);if(!is_array($attempt))return new WP_Error('jl_attempt_not_found','没有找到支付尝试记录。');
     if($gateway==='stripe'){$secret=trim((string)jl_get_setting('stripe_secret_key',''));$r=wp_remote_get('https://api.stripe.com/v1/checkout/sessions/'.rawurlencode((string)$attempt['provider_order_id']),['timeout'=>20,'headers'=>['Authorization'=>'Bearer '.$secret]]);if(is_wp_error($r))return $r;$d=json_decode((string)wp_remote_retrieve_body($r),true);if(($d['payment_status']??'')==='paid')return jl_gateway_handle_verified_payment('stripe','query-'.(string)$d['id'],'ACTIVE_QUERY',$order_id,(string)($d['payment_intent']??$d['id']),((int)($d['amount_total']??0))/100,(string)($d['currency']??''),$d);return ['status'=>'pending','provider_status'=>(string)($d['payment_status']??$d['status']??'unknown')];}
     if($gateway==='paypal'){$token=jl_paypal_access_token();if(is_wp_error($token))return $token;$r=jl_http_json('GET',jl_paypal_api_base().'/v2/checkout/orders/'.rawurlencode((string)$attempt['provider_order_id']),['Authorization'=>'Bearer '.$token]);if(is_wp_error($r))return $r;$d=$r['data'];if(($d['status']??'')==='APPROVED'){$d=jl_paypal_capture((string)$attempt['provider_order_id']);if(is_wp_error($d))return $d;}$capture=(array)($d['purchase_units'][0]['payments']['captures'][0]??[]);if(($d['status']??'')==='COMPLETED'&&!empty($capture))return jl_gateway_handle_verified_payment('paypal','query-'.(string)($capture['id']??$attempt['provider_order_id']),'ACTIVE_QUERY',$order_id,(string)($capture['id']??''),(string)($capture['amount']['value']??'0'),(string)($capture['amount']['currency_code']??''),$d);return ['status'=>'pending','provider_status'=>(string)($d['status']??'unknown')];}
-    if($gateway==='alipay'){$d=jl_alipay_query_order($order);if(is_wp_error($d))return $d;if(in_array((string)($d['trade_status']??''),['TRADE_SUCCESS','TRADE_FINISHED'],true))return jl_gateway_handle_verified_payment('alipay','query-'.(string)($d['trade_no']??$order['order_no']),'ACTIVE_QUERY',$order_id,(string)($d['trade_no']??''),(string)($d['total_amount']??$order['total']),(string)$order['currency'],$d);return ['status'=>'pending','provider_status'=>(string)($d['trade_status']??'unknown')];}
+    if($gateway==='alipay'){$d=jl_alipay_query_order($order);if(is_wp_error($d))return $d;if(in_array((string)($d['trade_status']??''),['TRADE_SUCCESS','TRADE_FINISHED'],true))return jl_gateway_handle_verified_payment('alipay','query-'.(string)($d['trade_no']??$order['order_no']),'ACTIVE_QUERY',$order_id,(string)($d['trade_no']??''),(string)($d['total_amount']??jl_order_settlement_amount($order)),jl_order_settlement_currency($order),$d);return ['status'=>'pending','provider_status'=>(string)($d['trade_status']??'unknown')];}
     if($gateway==='wechat'){$d=jl_wechat_query_order($order);if(is_wp_error($d))return $d;if(($d['trade_state']??'')==='SUCCESS')return jl_gateway_handle_verified_payment('wechat','query-'.(string)($d['transaction_id']??$order['order_no']),'ACTIVE_QUERY',$order_id,(string)($d['transaction_id']??''),((int)($d['amount']['total']??0))/100,(string)($d['amount']['currency']??''),$d);return ['status'=>'pending','provider_status'=>(string)($d['trade_state']??'unknown')];}
     return new WP_Error('jl_query_unsupported','该支付渠道不支持主动查询。');
 }
@@ -522,7 +522,7 @@ add_action('admin_menu',static function():void{add_submenu_page('jiuliu-business
 function jl_render_payment_admin():void
 {
     if(!current_user_can('manage_options'))return;global $wpdb;$status=jl_payment_configuration_status();$last=get_transient('jl_payment_query_'.get_current_user_id());echo '<div class="wrap"><h1>九流支付渠道</h1><p>渠道只有在启用、凭证完整并通过平台沙箱/商户环境验收后才应投入生产。回调地址必须允许支付平台公网访问。</p>';if($last)echo '<div class="notice notice-info"><pre>'.esc_html(wp_json_encode($last,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre></div>';echo '<table class="widefat striped"><thead><tr><th>渠道</th><th>启用</th><th>配置</th><th>回调地址</th></tr></thead><tbody>';foreach(jl_payment_gateways() as $key=>$gateway){$st=$status[$key]??['enabled'=>false,'configured'=>false];echo '<tr><td>'.esc_html($gateway['label']).'</td><td>'.($st['enabled']?'是':'否').'</td><td>'.($st['configured']?'完整':'缺失').'</td><td><code>'.esc_html(jl_payment_callback_url($key)).'</code></td></tr>';}echo '</tbody></table>';
-    $rows=$wpdb->get_results("SELECT o.id,o.order_no,o.subject,o.total,o.currency,o.status,o.pay_method,o.created_at,a.provider_order_id,a.status attempt_status FROM ".jl_db_table('orders')." o LEFT JOIN ".jl_db_table('payment_attempts')." a ON a.id=(SELECT MAX(a2.id) FROM ".jl_db_table('payment_attempts')." a2 WHERE a2.order_id=o.id) WHERE o.pay_method NOT IN ('','balance','points') ORDER BY o.id DESC LIMIT 100",ARRAY_A);echo '<h2>外部支付订单</h2><table class="widefat striped"><thead><tr><th>订单</th><th>渠道</th><th>金额</th><th>本地/渠道状态</th><th>操作</th></tr></thead><tbody>';foreach((array)$rows as $row){echo '<tr><td>'.esc_html($row['order_no']).'<br>'.esc_html($row['subject']).'</td><td>'.esc_html($row['pay_method']).'</td><td>'.esc_html($row['currency'].' '.$row['total']).'</td><td>'.esc_html($row['status'].' / '.($row['attempt_status']??'')).'</td><td>';if($row['status']==='pending'&&in_array($row['pay_method'],['stripe','paypal','alipay','wechat'],true)){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_query_payment"><input type="hidden" name="order_id" value="'.(int)$row['id'].'">';wp_nonce_field('jl_query_payment_'.(int)$row['id']);echo '<button class="button">主动查单</button></form>';}echo '</td></tr>';}echo '</tbody></table></div>';
+    $rows=$wpdb->get_results("SELECT o.*,a.provider_order_id,a.status attempt_status FROM ".jl_db_table('orders')." o LEFT JOIN ".jl_db_table('payment_attempts')." a ON a.id=(SELECT MAX(a2.id) FROM ".jl_db_table('payment_attempts')." a2 WHERE a2.order_id=o.id) WHERE o.pay_method NOT IN ('','balance','points') ORDER BY o.id DESC LIMIT 100",ARRAY_A);echo '<h2>外部支付订单</h2><table class="widefat striped"><thead><tr><th>订单</th><th>渠道</th><th>金额</th><th>本地/渠道状态</th><th>操作</th></tr></thead><tbody>';foreach((array)$rows as $row){echo '<tr><td>'.esc_html($row['order_no']).'<br>'.esc_html($row['subject']).'</td><td>'.esc_html($row['pay_method']).'</td><td>'.esc_html(function_exists('jl_format_order_total')?jl_format_order_total($row,true):$row['currency'].' '.$row['total']).'</td><td>'.esc_html($row['status'].' / '.($row['attempt_status']??'')).'</td><td>';if($row['status']==='pending'&&in_array($row['pay_method'],['stripe','paypal','alipay','wechat'],true)){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_query_payment"><input type="hidden" name="order_id" value="'.(int)$row['id'].'">';wp_nonce_field('jl_query_payment_'.(int)$row['id']);echo '<button class="button">主动查单</button></form>';}echo '</td></tr>';}echo '</tbody></table></div>';
 }
 
 add_filter('jl_theme_settings_schema', static function(array $schema):array {

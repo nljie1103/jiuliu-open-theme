@@ -66,3 +66,13 @@
 - 真实 Meilisearch 和中文分词；
 - 支付与 OAuth 真实平台凭证；
 - 第三方渗透、供应链和人工代码审计。
+
+## 0.11.0 结算与运行专项
+
+```bash
+JL_ALLOW_DESTRUCTIVE_TESTS=1 \
+JL_WP_LOAD=/path/to/wordpress/wp-load.php \
+php tests/integration-operations.php
+```
+
+覆盖汇率历史、订单结算快照、支付金额校验、分布式租约、配置快照、数据库译文、S3 SigV4、对象存储白名单和系统健康检查。测试会创建用户、商品和订单，只能在隔离数据库执行。

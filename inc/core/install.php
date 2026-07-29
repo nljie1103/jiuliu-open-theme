@@ -56,6 +56,10 @@ function jl_install_schema(): void
     $rate_limits = jl_db_table('rate_limits');
     $security_events = jl_db_table('security_events');
     $search_queue = jl_db_table('search_queue');
+    $currency_rates = jl_db_table('currency_rates');
+    $settings_snapshots = jl_db_table('settings_snapshots');
+    $distributed_leases = jl_db_table('distributed_leases');
+    $string_translations = jl_db_table('string_translations');
 
     $sql = [];
     $sql[] = "CREATE TABLE {$accounts} (
@@ -94,6 +98,13 @@ function jl_install_schema(): void
         order_type varchar(30) NOT NULL,
         status varchar(20) NOT NULL DEFAULT 'pending',
         currency varchar(10) NOT NULL DEFAULT 'CNY',
+        settlement_currency varchar(10) NOT NULL DEFAULT 'CNY',
+        exchange_rate decimal(28,12) NOT NULL DEFAULT 1.000000000000,
+        settlement_subtotal decimal(18,2) NOT NULL DEFAULT 0.00,
+        settlement_discount decimal(18,2) NOT NULL DEFAULT 0.00,
+        settlement_total decimal(18,2) NOT NULL DEFAULT 0.00,
+        rate_source varchar(60) NOT NULL DEFAULT 'base',
+        rate_locked_at datetime NULL,
         subtotal decimal(18,2) NOT NULL DEFAULT 0.00,
         discount decimal(18,2) NOT NULL DEFAULT 0.00,
         total decimal(18,2) NOT NULL DEFAULT 0.00,
@@ -794,6 +805,54 @@ function jl_install_schema(): void
         UNIQUE KEY token_hash (token_hash),
         KEY user_status (user_id,status),
         KEY expires_at (expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$currency_rates} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        base_currency varchar(10) NOT NULL,
+        quote_currency varchar(10) NOT NULL,
+        rate decimal(28,12) NOT NULL,
+        source varchar(60) NOT NULL DEFAULT 'manual',
+        effective_at datetime NOT NULL,
+        expires_at datetime NULL,
+        created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        KEY pair_effective (base_currency,quote_currency,effective_at),
+        KEY expires_at (expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$settings_snapshots} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        label varchar(160) NOT NULL DEFAULT '',
+        theme_version varchar(30) NOT NULL DEFAULT '',
+        db_version varchar(30) NOT NULL DEFAULT '',
+        settings longtext NOT NULL,
+        modules longtext NOT NULL,
+        checksum char(64) NOT NULL,
+        created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        KEY created_at (created_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$distributed_leases} (
+        resource_key varchar(191) NOT NULL,
+        owner_token char(64) NOT NULL,
+        expires_at datetime NOT NULL,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (resource_key),
+        KEY expires_at (expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$string_translations} (
+        locale varchar(20) NOT NULL,
+        string_key varchar(191) NOT NULL,
+        translated_value longtext NOT NULL,
+        updated_by bigint(20) unsigned NOT NULL DEFAULT 0,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (locale,string_key),
+        KEY updated_at (updated_at)
     ) {$charset};";
 
     foreach ($sql as $statement) {
