@@ -179,6 +179,30 @@ function jl_follow_counts(int $user_id): array
     ];
 }
 
+function jl_get_following(int $user_id, int $limit = 50): array
+{
+    global $wpdb;
+    $limit = max(1, min(200, $limit));
+    $ids = $wpdb->get_col($wpdb->prepare(
+        'SELECT followed_id FROM ' . jl_db_table('follows') . ' WHERE follower_id=%d ORDER BY created_at DESC LIMIT %d',
+        $user_id,
+        $limit
+    ));
+    return array_values(array_filter(array_map('intval', (array) $ids)));
+}
+
+function jl_get_followers(int $user_id, int $limit = 50): array
+{
+    global $wpdb;
+    $limit = max(1, min(200, $limit));
+    $ids = $wpdb->get_col($wpdb->prepare(
+        'SELECT follower_id FROM ' . jl_db_table('follows') . ' WHERE followed_id=%d ORDER BY created_at DESC LIMIT %d',
+        $user_id,
+        $limit
+    ));
+    return array_values(array_filter(array_map('intval', (array) $ids)));
+}
+
 add_action('comment_post', static function (int $comment_id, int|string $approved): void {
     if (!in_array((string) $approved, ['1', 'approve', 'approved'], true)) {
         return;

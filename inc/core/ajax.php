@@ -132,6 +132,7 @@ add_action('wp_ajax_jl_cart_checkout', static function (): void {
         'name' => $_POST['name'] ?? '',
         'phone' => $_POST['phone'] ?? '',
         'address' => $_POST['address'] ?? '',
+        'coupon_code' => $_POST['coupon_code'] ?? '',
     ]);
     if (is_wp_error($order)) {
         jl_send_result($order);

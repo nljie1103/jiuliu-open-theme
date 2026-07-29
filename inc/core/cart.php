@@ -204,6 +204,7 @@ function jl_create_cart_order(int $user_id, array $shipping = []): array|WP_Erro
     }
     $order = jl_create_order($user_id, 'cart', $items, [
         'shipping_fee' => $shipping_fee,
+        'coupon_code' => jl_clean_text($shipping['coupon_code'] ?? '', 80),
         'shipping' => [
             'name' => jl_clean_text($shipping['name'] ?? '', 80),
             'phone' => jl_clean_text($shipping['phone'] ?? '', 40),

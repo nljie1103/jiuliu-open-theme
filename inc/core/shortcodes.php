@@ -80,7 +80,7 @@ function jl_cart_shortcode(): string
         <div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>商品</th><th>单价</th><th>数量</th><th>小计</th><th></th></tr></thead><tbody><?php foreach ($items as $item) : ?><tr>
             <td><a href="<?php echo esc_url(get_permalink($item['product_id'])); ?>"><?php echo esc_html($item['title']); ?></a></td><td>¥<?php echo esc_html($item['unit_price']); ?></td><td><input type="number" min="0" max="999" value="<?php echo esc_attr((string) $item['quantity']); ?>" data-jl-cart-quantity data-product-id="<?php echo esc_attr((string) $item['product_id']); ?>"></td><td>¥<?php echo esc_html($item['total']); ?></td><td><button type="button" data-jl-cart-remove data-product-id="<?php echo esc_attr((string) $item['product_id']); ?>">移除</button></td>
         </tr><?php endforeach; ?></tbody></table></div>
-        <form class="jl-checkout-form" data-jl-checkout><h3>收货信息</h3><input name="name" required placeholder="收货人"><input name="phone" required placeholder="手机号"><textarea name="address" required placeholder="收货地址"></textarea><input type="hidden" name="pay_method" value="balance"><p class="jl-muted">商城订单当前使用余额支付；外部支付和积分商城将在后续适配。</p><button class="jl-button" type="submit">提交并支付</button></form>
+        <form class="jl-checkout-form" data-jl-checkout><h3>收货信息</h3><input name="name" required placeholder="收货人"><input name="phone" required placeholder="手机号"><textarea name="address" required placeholder="收货地址"></textarea><input name="coupon_code" placeholder="优惠码（可选）"><input type="hidden" name="pay_method" value="balance"><p class="jl-muted">商城订单当前使用余额支付；外部支付和积分商城将在后续适配。</p><button class="jl-button" type="submit">提交并支付</button></form>
         <p class="jl-action-message" aria-live="polite"></p>
     <?php endif; ?></section><?php
     return (string) ob_get_clean();
@@ -106,8 +106,30 @@ function jl_forum_form_shortcode(array $atts): string
         <label>话题<select name="topic"><option value="0">请选择</option><?php foreach ((array) $topics as $topic) : ?><option value="<?php echo esc_attr((string) $topic->term_id); ?>"><?php echo esc_html($topic->name); ?></option><?php endforeach; ?></select></label>
         <label>正文<textarea name="content" required rows="12"><?php echo esc_textarea($post ? $post->post_content : ''); ?></textarea></label>
         <label>投票选项（每行一个，至少两个）<textarea name="poll_options" rows="5"><?php echo esc_textarea(is_array($poll) ? implode("\n", $poll) : ''); ?></textarea></label>
+        <?php if (!$post && jl_value_enabled(jl_get_theme_value('forum_allow_bounty',true))) : ?><label>悬赏积分<input type="number" min="0" name="bounty_points" value="0"><small>发布后积分进入托管，采纳回答时发给答主。</small></label><?php endif; ?>
+        <?php if (jl_value_enabled(jl_get_theme_value('forum_allow_paid',true))) : ?><label>付费价格（0 为免费）<input type="number" min="0" step="0.01" name="paid_price" value="<?php echo esc_attr((string)($post?get_post_meta($post_id,'_jl_price',true):0)); ?>"></label><label>未购买预览<textarea name="paid_preview" rows="3"><?php echo esc_textarea($post?(string)get_post_meta($post_id,'_jl_preview',true):''); ?></textarea></label><?php endif; ?>
         <button class="jl-button" type="submit"><?php echo $post ? '保存修改' : '发布帖子'; ?></button>
     </form><?php
     return (string) ob_get_clean();
 }
 add_shortcode('jl_forum_form', 'jl_forum_form_shortcode');
+
+function jl_button_shortcode(array $atts,string $content=''):string
+{
+    $a=shortcode_atts(['url'=>'#','style'=>'primary','target'=>'_self','rel'=>''], $atts,'jl_button');
+    $style=in_array($a['style'],['primary','secondary','ghost'],true)?$a['style']:'primary';$target=$a['target']==='_blank'?'_blank':'_self';$rel=$target==='_blank'?'noopener noreferrer':sanitize_text_field((string)$a['rel']);
+    return '<a class="jl-button '.($style!=='primary'?'jl-button--'.$style:'').'" href="'.esc_url($a['url']).'" target="'.$target.'" rel="'.esc_attr($rel).'">'.wp_kses_post(do_shortcode($content)).'</a>';
+}
+add_shortcode('jl_button','jl_button_shortcode');
+function jl_alert_shortcode(array $atts,string $content=''):string{$a=shortcode_atts(['type'=>'info','title'=>''],$atts,'jl_alert');$type=in_array($a['type'],['info','success','warning','danger'],true)?$a['type']:'info';return '<div class="jl-alert jl-alert--'.$type.'">'.($a['title']?'<strong>'.esc_html($a['title']).'</strong>':'').wpautop(wp_kses_post(do_shortcode($content))).'</div>';}
+add_shortcode('jl_alert','jl_alert_shortcode');
+function jl_posts_shortcode(array $atts):string{$a=shortcode_atts(['count'=>6,'category'=>0,'layout'=>'grid','columns'=>2],$atts,'jl_posts');$q=new WP_Query(['post_type'=>'post','post_status'=>'publish','posts_per_page'=>max(1,min(24,(int)$a['count'])),'cat'=>(int)$a['category']]);ob_start();echo '<div class="jl-post-collection jl-layout-'.esc_attr(sanitize_key($a['layout'])).' jl-cols-'.max(1,min(4,(int)$a['columns'])).'">';while($q->have_posts()){$q->the_post();jl_render_post_card(null,sanitize_key($a['layout']));}echo '</div>';wp_reset_postdata();return (string)ob_get_clean();}
+add_shortcode('jl_posts','jl_posts_shortcode');
+function jl_products_shortcode(array $atts):string{$a=shortcode_atts(['count'=>4,'columns'=>4],$atts,'jl_products');ob_start();jl_render_home_products(['count'=>max(1,min(24,(int)$a['count'])),'columns'=>max(1,min(4,(int)$a['columns']))]);return (string)ob_get_clean();}
+add_shortcode('jl_products','jl_products_shortcode');
+function jl_forum_posts_shortcode(array $atts):string{$a=shortcode_atts(['count'=>6,'title'=>''],$atts,'jl_forum_posts');ob_start();jl_render_home_forum(['count'=>max(1,min(24,(int)$a['count']))]);return (string)ob_get_clean();}
+add_shortcode('jl_forum_posts','jl_forum_posts_shortcode');
+function jl_user_card_shortcode(array $atts):string{$a=shortcode_atts(['user_id'=>get_the_author_meta('ID')],$atts,'jl_user_card');$u=get_userdata((int)$a['user_id']);if(!$u)return '';return '<div class="jl-card jl-user-card">'.get_avatar($u->ID,72).'<div><h3>'.esc_html($u->display_name).'</h3><p>'.esc_html(get_the_author_meta('description',$u->ID)).'</p>'.do_shortcode('[jl_follow_button user_id="'.$u->ID.'"]').' <a class="jl-button jl-button--ghost" href="'.esc_url(add_query_arg(['tab'=>'private','with'=>$u->ID],home_url('/message/'))).'">私信</a></div></div>';}
+add_shortcode('jl_user_card','jl_user_card_shortcode');
+function jl_private_button_shortcode(array $atts):string{$a=shortcode_atts(['user_id'=>get_the_author_meta('ID'),'label'=>'私信'],$atts,'jl_private_button');$id=(int)$a['user_id'];if(!$id||$id===get_current_user_id())return '';return '<a class="jl-button jl-button--ghost" href="'.esc_url(add_query_arg(['tab'=>'private','with'=>$id],home_url('/message/'))).'">'.esc_html($a['label']).'</a>';}
+add_shortcode('jl_private_button','jl_private_button_shortcode');

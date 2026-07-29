@@ -1,30 +1,32 @@
-# 兼容策略
+# 兼容策略与当前覆盖
 
-## 已兼容
+## 数据兼容
 
-- 旧 `zibll_options` 读取；
-- `_pz($key, $default)` 兼容入口；
-- 旧 Logo 和首页幻灯片；
-- `plate`、`forum_post`、`shop_product` 及相关分类法；
-- 常见旧价格、余额、积分、经验和会员字段候选读取；
-- 旧订单表的已购买只读判断；
-- 旧消息表的只读显示。
+- 继续读取 `zibll_options`，提供 `_pz($key, $default)` 兼容入口；
+- 读取旧 Logo、幻灯片、常见价格、会员价格、余额、积分、经验和会员字段；
+- 旧已购买记录可只读授权；
+- 0.4.0 新增分批迁移器：先预演，再迁移已知用户资产、会员和已支付内容权益；
+- 无法确认字段含义时不迁移金额、支付渠道、退款和财务明细。
 
-## 不进行盲目同名兼容
+## 已确认的公开事件与 AJAX
 
-静态接口清单只能证明某个函数、Hook 或 AJAX 名称存在，不能证明其参数、Nonce、返回结构和副作用。对下单、支付、退款、下载和账户操作，注册一个“看起来同名”的处理器可能造成重复扣款或越权。因此 0.3.1 只使用自己的 `jl_*` 接口；只有在获得完整输入输出契约并完成回归后，才会增加旧接口适配层。
+兼容注册表记录了已实现、计划中和阻止三种状态。当前安全转接包括签到、收藏、关注、购物车、投票，以及订单创建、支付成功、关闭、退款、签到、收藏和关注事件。回答采纳事件由新论坛系统直接发出。
+
+`initiate_pay`、`submit_order`、`admin_payment_submit` 等高风险旧接口仍为 blocked：名称存在并不等于参数、Nonce、返回结构和副作用已经确认。盲目同名注册可能造成重复扣款、越权或错误授权。
 
 ## 新扩展点
 
-- `jl_legacy_user_balance`
-- `jl_legacy_user_points`
-- `jl_legacy_user_experience`
-- `jl_external_refund`
 - `jl_order_created`
 - `jl_order_status_changed`
 - `jl_order_paid`
 - `jl_order_refunded`
 - `jl_account_adjusted`
 - `jl_user_signed_in`
+- `jl_private_message_sent`
+- `jl_forum_bounty_created`
+- `jl_forum_answer_adopted`
+- `jl_after_sale_requested`
+- `jl_after_sale_processed`
+- `jl_order_shipped`
 
-第三方支付适配器必须先验证官方签名和金额，再调用 `jl_mark_order_paid()`；退款适配器通过 `jl_external_refund` 返回成功结果或 `WP_Error`。
+第三方支付适配器必须先验证官方签名、订单号、金额、币种和回调时间，再调用新订单状态机。

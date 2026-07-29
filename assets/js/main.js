@@ -5,7 +5,7 @@
   const config = window.JLTheme || {};
   const darkKey = config.darkStorageKey || 'jl-theme-dark';
   const saved = localStorage.getItem(darkKey);
-  if (saved === '1') root.classList.add('jl-dark');
+  if (saved === '1' || (saved === null && config.darkDefault)) root.classList.add('jl-dark');
 
   doc.querySelector('[data-jl-dark]')?.addEventListener('click', () => {
     root.classList.toggle('jl-dark');
@@ -190,12 +190,59 @@
         catch (error) { window.alert(error.message); }
       });
     }
+
+
+    if (button.matches('[data-jl-adopt]')) {
+      if (!window.confirm('确认采纳这个回答吗？悬赏积分将立即发放，且不可重复采纳。')) return;
+      withBusy(button, async () => {
+        try { const result=await request('jl_adopt_answer',{post_id:button.dataset.postId,comment_id:button.dataset.commentId}); setMessage(button,result.message,true); window.location.reload(); }
+        catch(error){ setMessage(button,error.message); }
+      });
+    }
   });
 
   doc.querySelectorAll('[data-jl-cart-quantity]').forEach((input) => {
     input.addEventListener('change', async () => {
       try { await request('jl_cart_update', { product_id: input.dataset.productId, quantity: input.value }); window.location.reload(); }
       catch (error) { window.alert(error.message); }
+    });
+  });
+
+
+
+  doc.querySelector('[data-jl-back-top]')?.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  const backTop = doc.querySelector('[data-jl-back-top]');
+  if (backTop) window.addEventListener('scroll', () => backTop.classList.toggle('is-visible', window.scrollY > 500), { passive: true });
+
+  window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin || event.data?.type !== 'jl-theme-preview') return;
+    const settings = event.data.settings || {};
+    const map = {
+      accent_color: '--jl-accent', accent_color_2: '--jl-accent-2', body_bg: '--jl-bg', card_bg: '--jl-card',
+      text_color: '--jl-text', border_color: '--jl-line', card_radius: '--jl-radius', max_width: '--jl-max-width',
+      sidebar_width: '--jl-sidebar-width', header_height: '--jl-header-height', logo_width: '--jl-logo-width', base_font_size: 'font-size',
+    };
+    Object.entries(settings).forEach(([key, val]) => {
+      if (!map[key]) return;
+      const unit = ['card_radius','max_width','sidebar_width','header_height','logo_width','base_font_size'].includes(key) ? 'px' : '';
+      root.style.setProperty(map[key], `${val}${unit}`);
+    });
+  });
+
+  doc.querySelector('[data-jl-private-form]')?.addEventListener('submit', async (event) => {
+    event.preventDefault(); const form=event.currentTarget,button=form.querySelector('button[type=submit]');
+    await withBusy(button,async()=>{const data=Object.fromEntries(new FormData(form).entries());try{const result=await request('jl_send_private',data);setMessage(form,result.message,true);form.querySelector('textarea').value='';window.setTimeout(()=>window.location.reload(),350)}catch(error){setMessage(form,error.message)}});
+  });
+
+  doc.querySelectorAll('[data-jl-after-sale-form]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('button[type=submit]');
+      await withBusy(button, async () => {
+        const data = Object.fromEntries(new FormData(form).entries());
+        try { const result = await request('jl_request_after_sale', data); setMessage(form, result.message, true); window.setTimeout(() => window.location.reload(), 400); }
+        catch (error) { setMessage(form, error.message); }
+      });
     });
   });
 

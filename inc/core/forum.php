@@ -22,6 +22,7 @@ function jl_handle_forum_submit(): void
 
     $user_id = get_current_user_id();
     $post_id = max(0, (int) ($_POST['post_id'] ?? 0));
+    $is_new = $post_id === 0;
     $title = jl_clean_text($_POST['title'] ?? '', 160);
     $content = wp_kses_post((string) ($_POST['content'] ?? ''));
     $topic = max(0, (int) ($_POST['topic'] ?? 0));
@@ -59,10 +60,26 @@ function jl_handle_forum_submit(): void
 
     $poll_raw = sanitize_textarea_field((string) ($_POST['poll_options'] ?? ''));
     $poll_options = array_values(array_unique(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $poll_raw) ?: []))));
-    if (count($poll_options) >= 2) {
+    if (count($poll_options) >= 2 && jl_value_enabled(jl_get_theme_value('forum_allow_poll', true))) {
         update_post_meta($post_id, '_jl_poll_options', array_slice($poll_options, 0, 10));
     } elseif ($post_id > 0) {
         delete_post_meta($post_id, '_jl_poll_options');
+    }
+
+    $paid_price = max(0, (float) ($_POST['paid_price'] ?? 0));
+    if (jl_value_enabled(jl_get_theme_value('forum_allow_paid', true)) && $paid_price > 0) {
+        update_post_meta($post_id, '_jl_access_mode', 'paid');
+        update_post_meta($post_id, '_jl_price', jl_money($paid_price));
+        update_post_meta($post_id, '_jl_preview', sanitize_textarea_field((string) ($_POST['paid_preview'] ?? '')));
+    } elseif ($is_new) {
+        update_post_meta($post_id, '_jl_access_mode', 'free');
+    }
+    if ($is_new) {
+        $bounty = max(0, (int) ($_POST['bounty_points'] ?? 0));
+        if ($bounty > 0) {
+            $bounty_result = jl_forum_create_bounty($post_id, $user_id, $bounty);
+            if (is_wp_error($bounty_result)) { wp_delete_post($post_id, true); wp_die(esc_html($bounty_result->get_error_message())); }
+        }
     }
 
     do_action('jl_forum_post_saved', $post_id, $user_id);
@@ -157,7 +174,7 @@ add_filter('the_content', static function (string $content): string {
 
 function jl_moderate_forum_post(int $post_id, string $action): true|WP_Error
 {
-    if (!jl_user_can_manage_forum()) {
+    if (!jl_user_can_manage_forum($post_id)) {
         return new WP_Error('jl_forbidden', '没有论坛管理权限。');
     }
     if (get_post_type($post_id) !== 'forum_post') {

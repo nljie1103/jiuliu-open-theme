@@ -188,7 +188,9 @@ function jl_verify_ajax_nonce(): void
     check_ajax_referer('jl_frontend', 'nonce');
 }
 
-function jl_user_can_manage_forum(): bool
+function jl_user_can_manage_forum(int $post_id = 0): bool
 {
-    return current_user_can('edit_others_posts') || current_user_can('jl_moderate_forum');
+    if (current_user_can('edit_others_posts') || current_user_can('jl_moderate_forum')) return true;
+    return $post_id > 0 && function_exists('jl_user_moderates_post') && jl_user_moderates_post(get_current_user_id(), $post_id);
 }
+

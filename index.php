@@ -1,12 +1,8 @@
 <?php get_header(); ?>
-<div class="jl-container jl-layout">
-<section>
-  <header class="jl-page-header"><h1><?php echo is_home() ? '最新文章' : get_the_archive_title(); ?></h1></header>
-  <div class="jl-grid jl-grid--posts">
-    <?php if (have_posts()) : while (have_posts()) : the_post(); get_template_part('template-parts/post', 'card'); endwhile; else : ?><p>暂无内容。</p><?php endif; ?>
-  </div>
-  <?php the_posts_pagination(); ?>
-</section>
-<aside><?php if (is_active_sidebar('primary-sidebar')) dynamic_sidebar('primary-sidebar'); ?></aside>
-</div>
-<?php get_footer(); ?>
+<div class="jl-container <?php echo esc_attr(jl_layout_classes('archive')); ?>">
+<section><header class="jl-page-header"><h1><?php echo esc_html(is_home() ? '最新文章' : get_the_archive_title()); ?></h1></header>
+<div class="jl-post-collection jl-layout-<?php echo esc_attr((string)jl_get_theme_value('archive_layout','grid')); ?> jl-cols-<?php echo (int)jl_get_theme_value('archive_columns',2); ?>">
+<?php if(have_posts()):while(have_posts()):the_post();jl_render_post_card();endwhile;else:?><p>暂无内容。</p><?php endif;?>
+</div><?php the_posts_pagination();?></section>
+<?php if(jl_should_show_sidebar('archive')):?><aside class="<?php echo jl_value_enabled(jl_get_theme_value('sidebar_sticky',true))?'is-sticky':'';?>"><?php dynamic_sidebar('primary-sidebar');?></aside><?php endif;?>
+</div><?php get_footer(); ?>

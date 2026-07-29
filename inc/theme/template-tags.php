@@ -66,14 +66,15 @@ function jl_get_slider_interval(): int
     return max(2, min(60, $seconds)) * 1000;
 }
 
-function jl_render_post_card(?WP_Post $post = null): void
+function jl_render_post_card(?WP_Post $post = null, string $layout = ''): void
 {
     $post = $post ?: get_post();
     if (!$post) {
         return;
     }
     setup_postdata($post);
-    get_template_part('template-parts/post', 'card');
+    if ($layout === '') $layout = (string) jl_get_theme_value('archive_layout', 'grid');
+    get_template_part('template-parts/post', 'card', ['layout'=>$layout]);
     wp_reset_postdata();
 }
 
@@ -86,4 +87,27 @@ function jl_get_product_price(int $post_id): string
         }
     }
     return '';
+}
+
+
+function jl_reading_time(int $post_id=0): int
+{
+    $post=get_post($post_id?:get_the_ID()); if(!$post)return 1;
+    $text=wp_strip_all_tags(strip_shortcodes($post->post_content));
+    return max(1,(int)ceil(mb_strlen($text)/500));
+}
+
+function jl_should_show_sidebar(string $context='archive'): bool
+{
+    if (!jl_value_enabled(jl_get_theme_value('sidebar_enabled',true))) return false;
+    $key=match($context){'home'=>'sidebar_home','search'=>'sidebar_search','single'=>'single_sidebar',default=>'sidebar_archive'};
+    return jl_value_enabled(jl_get_theme_value($key,true)) && is_active_sidebar('primary-sidebar');
+}
+
+function jl_layout_classes(string $context='archive'): string
+{
+    $classes=['jl-layout'];
+    if(!jl_should_show_sidebar($context))$classes[]='jl-layout--full';
+    if((string)jl_get_theme_value('sidebar_position','right')==='left')$classes[]='jl-layout--sidebar-left';
+    return implode(' ',$classes);
 }

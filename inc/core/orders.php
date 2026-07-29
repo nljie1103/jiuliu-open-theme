@@ -64,7 +64,10 @@ function jl_get_user_orders(int $user_id, int $limit = 30): array
         $user_id,
         $limit
     ), ARRAY_A);
-    return is_array($rows) ? $rows : [];
+    if (!is_array($rows)) return [];
+    foreach ($rows as &$row) $row['extra'] = jl_json_decode((string) ($row['extra'] ?? ''));
+    unset($row);
+    return $rows;
 }
 
 function jl_resolve_object_price(string $object_type, int $object_id, int $user_id): array|WP_Error
@@ -156,7 +159,16 @@ function jl_create_order(int $user_id, string $order_type, array $items, array $
         }
 
         $shipping = max(0, (float) ($extra['shipping_fee'] ?? 0));
-        $discount = max(0, min($subtotal + $shipping, (float) ($extra['discount'] ?? 0)));
+        $coupon_result = null;
+        if (!empty($extra['coupon_code']) && function_exists('jl_validate_coupon')) {
+            $coupon_result = jl_validate_coupon((string) $extra['coupon_code'], $user_id, $subtotal + $shipping, true);
+            if (is_wp_error($coupon_result)) return $coupon_result;
+            $extra['coupon_code'] = (string) $coupon_result['coupon']['code'];
+            $extra['coupon_id'] = (int) $coupon_result['coupon']['id'];
+            $extra['coupon_discount'] = (string) $coupon_result['discount'];
+        }
+        $requested_discount = $coupon_result ? (float) $coupon_result['discount'] : (float) ($extra['discount'] ?? 0);
+        $discount = max(0, min($subtotal + $shipping, $requested_discount));
         $total = max(0, $subtotal + $shipping - $discount);
         $subject = count($resolved) === 1 ? $resolved[0]['title'] : '合并订单（' . count($resolved) . '项）';
         $order_no = jl_order_no();
@@ -203,6 +215,10 @@ function jl_create_order(int $user_id, string $order_type, array $items, array $
             }
         }
 
+        if ($coupon_result && function_exists('jl_record_coupon_usage')) {
+            $claimed = jl_record_coupon_usage($coupon_result['coupon'], $user_id, $order_id, jl_money($discount));
+            if (is_wp_error($claimed)) return $claimed;
+        }
         do_action('jl_order_created', $order_id, $order_no, $user_id, $resolved);
         return jl_get_order($order_id);
     });

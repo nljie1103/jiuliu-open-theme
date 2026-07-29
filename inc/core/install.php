@@ -24,6 +24,10 @@ function jl_install_schema(): void
     $signins = jl_db_table('signins');
     $inventory = jl_db_table('inventory');
     $refunds = jl_db_table('refunds');
+    $private_messages = jl_db_table('private_messages');
+    $coupons = jl_db_table('coupons');
+    $coupon_usages = jl_db_table('coupon_usages');
+    $after_sales = jl_db_table('after_sales');
 
     $sql = [];
     $sql[] = "CREATE TABLE {$accounts} (
@@ -212,6 +216,66 @@ function jl_install_schema(): void
         processed_at datetime NULL,
         PRIMARY KEY  (id),
         UNIQUE KEY active_order (order_id,status),
+        KEY user_status (user_id,status)
+    ) {$charset};";
+
+
+    $sql[] = "CREATE TABLE {$private_messages} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        thread_key varchar(60) NOT NULL,
+        sender_id bigint(20) unsigned NOT NULL,
+        recipient_id bigint(20) unsigned NOT NULL,
+        content text NOT NULL,
+        is_read tinyint(1) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        read_at datetime NULL,
+        PRIMARY KEY  (id),
+        KEY thread_id (thread_key,id),
+        KEY recipient_read (recipient_id,is_read)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$coupons} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        code varchar(80) NOT NULL,
+        type varchar(20) NOT NULL DEFAULT 'fixed',
+        value decimal(18,2) NOT NULL DEFAULT 0.00,
+        minimum decimal(18,2) NOT NULL DEFAULT 0.00,
+        usage_limit int(10) unsigned NOT NULL DEFAULT 0,
+        per_user_limit int(10) unsigned NOT NULL DEFAULT 1,
+        starts_at datetime NULL,
+        expires_at datetime NULL,
+        enabled tinyint(1) unsigned NOT NULL DEFAULT 1,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY code (code),
+        KEY active_window (enabled,starts_at,expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$coupon_usages} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        coupon_id bigint(20) unsigned NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        order_id bigint(20) unsigned NOT NULL,
+        discount decimal(18,2) NOT NULL DEFAULT 0.00,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY coupon_order (coupon_id,order_id),
+        KEY coupon_user (coupon_id,user_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$after_sales} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        order_id bigint(20) unsigned NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        type varchar(20) NOT NULL,
+        status varchar(20) NOT NULL DEFAULT 'requested',
+        reason text NULL,
+        items longtext NULL,
+        admin_note text NULL,
+        created_at datetime NOT NULL,
+        processed_at datetime NULL,
+        PRIMARY KEY  (id),
+        KEY order_status (order_id,status),
         KEY user_status (user_id,status)
     ) {$charset};";
 
