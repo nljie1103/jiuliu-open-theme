@@ -5,4 +5,5 @@
 </footer>
 <?php if(jl_value_enabled(jl_get_theme_value('mobile_bottom_nav',true))):?><nav class="jl-mobile-bottom" aria-label="手机快捷导航"><a href="<?php echo esc_url(home_url('/'));?>">首页</a><a href="<?php echo esc_url(get_post_type_archive_link('forum_post')?:home_url('/'));?>">社区</a><a href="<?php echo esc_url(home_url('/cart/'));?>">购物车</a><a href="<?php echo esc_url(home_url('/user/'));?>">我的</a></nav><?php endif;?>
 <?php if(jl_value_enabled(jl_get_theme_value('back_to_top',true))):?><button class="jl-back-top" type="button" data-jl-back-top aria-label="返回顶部">↑</button><?php endif;?>
+<div class="jl-payment-modal" data-jl-payment-modal hidden><div class="jl-payment-dialog" role="dialog" aria-modal="true" aria-labelledby="jl-payment-title"><button type="button" class="jl-payment-close" data-jl-payment-close aria-label="关闭">×</button><h2 id="jl-payment-title">扫码支付</h2><div class="jl-payment-qr" data-jl-payment-qr></div><p class="jl-muted">请使用对应支付 App 扫码。付款后页面会自动检查订单状态。</p><code class="jl-payment-code" data-jl-payment-code></code><p class="jl-action-message" aria-live="polite"></p></div></div>
 <?php wp_footer();?></body></html>

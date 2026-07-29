@@ -98,8 +98,15 @@ function jl_toggle_favorite(int $user_id, string $object_type, int $object_id): 
     if ($object_id <= 0 || $object_type === '') {
         return new WP_Error('jl_invalid_favorite', '收藏对象无效。');
     }
-    $allowed = ['post', 'page', 'forum_post', 'shop_product'];
-    if (!in_array($object_type, $allowed, true) || !get_post($object_id)) {
+    $allowed = [
+        'post' => 'post',
+        'page' => 'page',
+        'forum_post' => 'forum_post',
+        'shop_product' => 'shop_product',
+        'plate_follow' => 'plate',
+    ];
+    $object = get_post($object_id);
+    if (!isset($allowed[$object_type]) || !$object || $object->post_type !== $allowed[$object_type]) {
         return new WP_Error('jl_invalid_favorite', '收藏对象不存在。');
     }
     if (jl_is_favorite($user_id, $object_type, $object_id)) {

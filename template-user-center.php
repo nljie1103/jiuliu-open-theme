@@ -1,25 +1,67 @@
 <?php get_header(); ?>
 <div class="jl-container jl-page-wrap">
 <?php if (!is_user_logged_in()) : ?>
-<section class="jl-auth"><h1>登录</h1><?php wp_login_form(['redirect' => home_url('/user/')]); ?><p><a href="<?php echo esc_url(wp_registration_url()); ?>">注册账号</a> · <a href="<?php echo esc_url(wp_lostpassword_url()); ?>">忘记密码</a></p></section>
+<section class="jl-auth jl-card">
+    <h1>登录</h1>
+    <?php wp_login_form(['redirect' => home_url('/user/')]); ?>
+    <?php echo do_shortcode('[jl_social_login]'); ?>
+    <p><a href="<?php echo esc_url(wp_registration_url()); ?>">注册账号</a> · <a href="<?php echo esc_url(wp_lostpassword_url()); ?>">忘记密码</a></p>
+</section>
 <?php else :
 $user = wp_get_current_user();
 $tab = sanitize_key((string) ($_GET['tab'] ?? 'dashboard'));
-$allowed_tabs = ['dashboard','orders','wallet','membership','favorites','social','after_sales','downloads'];
+$allowed_tabs = ['dashboard','orders','wallet','membership','favorites','social','connections','identity','submissions','rankings','affiliate','after_sales','downloads'];
 if (!in_array($tab, $allowed_tabs, true)) $tab = 'dashboard';
 $account = jl_get_account($user->ID);
 $membership = jl_get_membership($user->ID);
 $counts = jl_follow_counts($user->ID);
+$nav = [
+    'dashboard'=>'概览','orders'=>'订单','wallet'=>'资产流水','membership'=>'会员','favorites'=>'收藏',
+    'social'=>'社交关系','connections'=>'登录与绑定','identity'=>'徽章与认证','submissions'=>'我的投稿','rankings'=>'排行榜','after_sales'=>'售后','downloads'=>'下载记录',
+];
+if (jl_value_enabled(jl_get_setting('affiliate_enabled', false))) $nav['affiliate'] = '推广与提现';
 ?>
-<header class="jl-profile"><div><?php echo get_avatar($user->ID, 96); ?></div><div><h1><?php echo esc_html($user->display_name); ?></h1><p><?php echo esc_html($user->user_email); ?></p><div class="jl-muted"><?php echo esc_html(jl_membership_label($membership)); ?> · <?php echo esc_html((string) $counts['followers']); ?> 粉丝 · <?php echo esc_html((string) $counts['following']); ?> 关注</div><a href="<?php echo esc_url(wp_logout_url(home_url('/'))); ?>">退出登录</a></div></header>
-<nav class="jl-account-nav"><?php foreach (['dashboard'=>'概览','orders'=>'订单','wallet'=>'资产流水','membership'=>'会员','favorites'=>'收藏','social'=>'社交关系','after_sales'=>'售后','downloads'=>'下载记录'] as $key=>$label) : ?><a class="<?php echo $tab === $key ? 'is-active' : ''; ?>" href="<?php echo esc_url(add_query_arg('tab', $key, home_url('/user/'))); ?>"><?php echo esc_html($label); ?></a><?php endforeach; ?></nav>
+<header class="jl-profile">
+    <div><?php echo get_avatar($user->ID, 96); ?></div>
+    <div><h1><?php echo esc_html($user->display_name); ?></h1><p><?php echo esc_html($user->user_email); ?></p>
+        <?php echo do_shortcode('[jl_badges user_id="'.$user->ID.'"]'); ?><div class="jl-muted"><?php echo esc_html(jl_membership_label($membership)); ?> · <?php echo esc_html((string) $counts['followers']); ?> 粉丝 · <?php echo esc_html((string) $counts['following']); ?> 关注</div>
+        <a href="<?php echo esc_url(wp_logout_url(home_url('/'))); ?>">退出登录</a>
+    </div>
+</header>
+<nav class="jl-account-nav"><?php foreach ($nav as $key=>$label) : ?><a class="<?php echo $tab === $key ? 'is-active' : ''; ?>" href="<?php echo esc_url(add_query_arg('tab', $key, home_url('/user/'))); ?>"><?php echo esc_html($label); ?></a><?php endforeach; ?></nav>
 
 <?php if ($tab === 'dashboard') : ?>
-<section class="jl-card jl-panel"><h2>账户概览</h2><?php echo do_shortcode('[jl_account]'); ?><div class="jl-dashboard-actions"><?php echo do_shortcode('[jl_signin]'); ?><a class="jl-button jl-button--ghost" href="<?php echo esc_url(home_url('/message/')); ?>">消息中心（<?php echo esc_html((string) jl_notification_unread_count($user->ID)); ?>）</a><a class="jl-button jl-button--ghost" href="<?php echo esc_url(home_url('/cart/')); ?>">购物车（<?php echo esc_html((string) jl_cart_count($user->ID)); ?>）</a></div><p class="jl-action-message" aria-live="polite"></p></section>
+<section class="jl-card jl-panel"><h2>账户概览</h2><?php echo do_shortcode('[jl_account]'); ?>
+    <div class="jl-dashboard-actions"><?php echo do_shortcode('[jl_signin]'); ?><a class="jl-button jl-button--ghost" href="<?php echo esc_url(home_url('/message/')); ?>">消息中心（<?php echo esc_html((string) jl_notification_unread_count($user->ID)); ?>）</a><a class="jl-button jl-button--ghost" href="<?php echo esc_url(home_url('/cart/')); ?>">购物车（<?php echo esc_html((string) jl_cart_count($user->ID)); ?>）</a></div>
+    <p class="jl-action-message" aria-live="polite"></p>
+</section>
 
-<?php elseif ($tab === 'orders') : $orders = jl_get_user_orders($user->ID); ?>
-<section class="jl-card jl-panel"><h2>我的订单</h2><?php if (!$orders) : ?><p>暂无新系统订单。</p><?php else : ?><div class="jl-order-list"><?php foreach ($orders as $order) : ?><article class="jl-order"><div><strong><?php echo esc_html($order['subject']); ?></strong><small><?php echo esc_html($order['order_no']); ?> · <?php echo esc_html($order['created_at']); ?></small></div><div><span class="jl-order-status"><?php echo esc_html($order['status']); ?></span><strong>¥<?php echo esc_html($order['total']); ?></strong></div><div class="jl-order-actions"><?php if ($order['status'] === 'pending') : ?><button class="jl-button" data-jl-pay-order data-order-id="<?php echo esc_attr((string) $order['id']); ?>" data-pay="balance">余额支付</button><?php if ((int) $order['points_total'] > 0) : ?><button class="jl-button jl-button--secondary" data-jl-pay-order data-order-id="<?php echo esc_attr((string) $order['id']); ?>" data-pay="points">积分支付</button><?php endif; ?><button data-jl-close-order data-order-id="<?php echo esc_attr((string) $order['id']); ?>">关闭</button><?php elseif (in_array($order['status'], ['paid','completed'], true)) : ?><button data-jl-refund data-order-id="<?php echo esc_attr((string) $order['id']); ?>">整单退款</button><details class="jl-after-sale-inline"><summary>换货 / 维修 / 售后</summary><form data-jl-after-sale-form><input type="hidden" name="order_id" value="<?php echo (int) $order['id']; ?>"><select name="type"><option value="exchange">换货</option><option value="repair">维修</option><option value="refund">其他退款</option></select><textarea name="reason" required placeholder="说明问题和希望的处理方式"></textarea><button class="jl-button" type="submit">提交售后</button><p class="jl-action-message" aria-live="polite"></p></form></details><?php endif; ?><?php if (!empty($order['extra']['shipping_status'])) : ?><small class="jl-shipping-line">物流：<?php echo esc_html((string)($order['extra']['shipping_company'] ?? '')); ?> <?php echo esc_html((string)($order['extra']['tracking_no'] ?? '')); ?></small><?php endif; ?></div></article><?php endforeach; ?></div><?php endif; ?><p class="jl-action-message" aria-live="polite"></p>
-<?php $legacy_orders = jl_get_current_user_orders(10); if ($legacy_orders) : ?><details><summary>旧子比订单只读数据</summary><pre><?php echo esc_html(jl_json_encode($legacy_orders)); ?></pre></details><?php endif; ?></section>
+<?php elseif ($tab === 'orders') : $orders = jl_get_user_orders($user->ID); $gateways = jl_enabled_payment_gateways(); ?>
+<section class="jl-card jl-panel"><h2>我的订单</h2>
+<?php if (!$orders) : ?><p>暂无新系统订单。</p><?php else : ?><div class="jl-order-list">
+<?php foreach ($orders as $order) : ?>
+<article class="jl-order">
+    <div><strong><?php echo esc_html($order['subject']); ?></strong><small><?php echo esc_html($order['order_no']); ?> · <?php echo esc_html($order['created_at']); ?></small></div>
+    <div><span class="jl-order-status"><?php echo esc_html($order['status']); ?></span><strong><?php echo esc_html(strtoupper((string)$order['currency'])); ?> <?php echo esc_html($order['total']); ?></strong></div>
+    <div class="jl-order-actions">
+    <?php if ($order['status'] === 'pending') : ?>
+        <button class="jl-button" data-jl-pay-order data-order-id="<?php echo (int)$order['id']; ?>" data-pay="balance">余额支付</button>
+        <?php if ((int) $order['points_total'] > 0) : ?><button class="jl-button jl-button--secondary" data-jl-pay-order data-order-id="<?php echo (int)$order['id']; ?>" data-pay="points">积分支付</button><?php endif; ?>
+        <?php foreach ($gateways as $gateway=>$info) : ?><button class="jl-button jl-button--ghost" data-jl-pay-order data-order-id="<?php echo (int)$order['id']; ?>" data-pay="<?php echo esc_attr($gateway); ?>"><?php echo esc_html($info['label']); ?></button><?php endforeach; ?>
+        <button data-jl-close-order data-order-id="<?php echo (int)$order['id']; ?>">关闭</button>
+    <?php elseif (in_array($order['status'], ['paid','completed'], true)) : ?>
+        <button data-jl-refund data-order-id="<?php echo (int)$order['id']; ?>">整单退款</button>
+        <details class="jl-after-sale-inline"><summary>换货 / 维修 / 售后</summary><form data-jl-after-sale-form><input type="hidden" name="order_id" value="<?php echo (int)$order['id']; ?>"><select name="type"><option value="exchange">换货</option><option value="repair">维修</option><option value="refund">其他退款</option></select><textarea name="reason" required placeholder="说明问题和希望的处理方式"></textarea><button class="jl-button" type="submit">提交售后</button><p class="jl-action-message" aria-live="polite"></p></form></details>
+        <?php if (jl_value_enabled(jl_get_setting('invoice_enabled', false))) : ?><details class="jl-invoice-inline"><summary>申请发票</summary><form data-jl-invoice-form><input type="hidden" name="order_id" value="<?php echo (int)$order['id']; ?>"><select name="type"><option value="personal">个人</option><option value="company">企业</option></select><input name="title" required placeholder="发票抬头"><input name="tax_no" placeholder="企业税号"><input type="email" name="email" required value="<?php echo esc_attr($user->user_email); ?>" placeholder="接收邮箱"><button class="jl-button" type="submit">提交申请</button><p class="jl-action-message" aria-live="polite"></p></form></details><?php endif; ?>
+    <?php endif; ?>
+    <?php if (!empty($order['extra']['shipping_status'])) : ?><small class="jl-shipping-line">物流：<?php echo esc_html((string)($order['extra']['shipping_company'] ?? '')); ?> <?php echo esc_html((string)($order['extra']['tracking_no'] ?? '')); ?></small><?php endif; ?>
+    <?php echo jl_render_order_deliveries($order); ?>
+    </div>
+</article>
+<?php endforeach; ?></div><?php endif; ?>
+<p class="jl-action-message" aria-live="polite"></p>
+<?php $legacy_orders = jl_get_current_user_orders(10); if ($legacy_orders) : ?><details><summary>旧子比订单只读数据</summary><pre><?php echo esc_html(jl_json_encode($legacy_orders)); ?></pre></details><?php endif; ?>
+</section>
 
 <?php elseif ($tab === 'wallet') : $ledger = jl_get_account_ledger($user->ID); ?>
 <section class="jl-card jl-panel"><h2>资产与流水</h2><?php echo do_shortcode('[jl_account]'); ?><?php if (!$ledger) : ?><p>暂无流水。</p><?php else : ?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>时间</th><th>资产</th><th>变动</th><th>变动后</th><th>说明</th></tr></thead><tbody><?php foreach ($ledger as $row) : ?><tr><td><?php echo esc_html($row['created_at']); ?></td><td><?php echo esc_html($row['asset']); ?></td><td><?php echo esc_html($row['amount']); ?></td><td><?php echo esc_html($row['balance_after']); ?></td><td><?php echo esc_html($row['note']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
@@ -32,6 +74,22 @@ $counts = jl_follow_counts($user->ID);
 
 <?php elseif ($tab === 'social') : $following = jl_get_following($user->ID); $followers = jl_get_followers($user->ID); ?>
 <section class="jl-card jl-panel"><h2>社交关系</h2><div class="jl-social-columns"><div><h3>我的关注（<?php echo count($following); ?>）</h3><?php if (!$following) : ?><p>暂未关注其他用户。</p><?php else : ?><ul class="jl-user-list"><?php foreach ($following as $uid) : $u=get_userdata($uid); if(!$u)continue; ?><li><?php echo get_avatar($uid,40); ?><a href="<?php echo esc_url(get_author_posts_url($uid)); ?>"><?php echo esc_html($u->display_name); ?></a><?php echo do_shortcode('[jl_follow_button user_id="'.$uid.'"]'); ?></li><?php endforeach; ?></ul><?php endif; ?></div><div><h3>我的粉丝（<?php echo count($followers); ?>）</h3><?php if (!$followers) : ?><p>暂时还没有粉丝。</p><?php else : ?><ul class="jl-user-list"><?php foreach ($followers as $uid) : $u=get_userdata($uid); if(!$u)continue; ?><li><?php echo get_avatar($uid,40); ?><a href="<?php echo esc_url(get_author_posts_url($uid)); ?>"><?php echo esc_html($u->display_name); ?></a><a class="jl-button jl-button--ghost" href="<?php echo esc_url(add_query_arg('with',$uid,home_url('/message/'))); ?>">私信</a></li><?php endforeach; ?></ul><?php endif; ?></div></div></section>
+
+<?php elseif ($tab === 'connections') : $connections = jl_get_user_social_accounts($user->ID); ?>
+<section class="jl-card jl-panel"><h2>登录方式与账号绑定</h2><p class="jl-muted">绑定新的社交账号前，请确认当前浏览器仍处于你的账号登录状态。系统使用一次性 state 与 PKCE（平台支持时）校验回调。</p><?php echo do_shortcode('[jl_social_login]'); ?>
+<?php if (!$connections) : ?><p>尚未绑定第三方账号。</p><?php else : ?><div class="jl-connection-list"><?php foreach ($connections as $connection) : ?><article><div><strong><?php echo esc_html(ucfirst((string)$connection['provider'])); ?></strong><small><?php echo esc_html((string)($connection['display_name'] ?: $connection['email'] ?: $connection['provider_user_id'])); ?></small></div><button type="button" data-jl-unbind-social data-provider="<?php echo esc_attr($connection['provider']); ?>">解绑</button></article><?php endforeach; ?></div><?php endif; ?><p class="jl-action-message" aria-live="polite"></p></section>
+
+<?php elseif ($tab === 'identity') : ?>
+<section class="jl-card jl-panel"><h2>徽章与认证</h2><h3>我的徽章</h3><?php echo do_shortcode('[jl_badges user_id="'.$user->ID.'"]'); ?><h3>认证申请</h3><?php echo do_shortcode('[jl_certification_form]'); ?></section>
+
+<?php elseif ($tab === 'submissions') : $my_posts=get_posts(['post_type'=>'post','author'=>$user->ID,'post_status'=>['publish','pending','draft'],'numberposts'=>100,'orderby'=>'date','order'=>'DESC']); ?>
+<section class="jl-card jl-panel"><div class="jl-section-heading"><h2>我的投稿</h2><a class="jl-button" href="<?php echo esc_url(home_url('/submit/')); ?>">新建投稿</a></div><?php if(!$my_posts):?><p>暂无投稿。</p><?php else:?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>标题</th><th>状态</th><th>时间</th><th></th></tr></thead><tbody><?php foreach($my_posts as $item):?><tr><td><?php echo esc_html($item->post_title);?></td><td><?php echo esc_html($item->post_status);?></td><td><?php echo esc_html($item->post_date);?></td><td><a href="<?php echo esc_url(home_url('/submit/edit/'.$item->ID.'/'));?>">编辑</a><?php if($item->post_status==='publish'):?> · <a href="<?php echo esc_url(get_permalink($item));?>">查看</a><?php endif;?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?></section>
+
+<?php elseif ($tab === 'rankings') : ?>
+<section class="jl-card jl-panel"><h2>用户排行榜</h2><h3>经验排行</h3><?php echo do_shortcode('[jl_ranking metric="experience" limit="20"]');?><h3>粉丝排行</h3><?php echo do_shortcode('[jl_ranking metric="followers" limit="20"]');?></section>
+
+<?php elseif ($tab === 'affiliate') : ?>
+<section class="jl-card jl-panel"><?php echo do_shortcode('[jl_affiliate_center]'); ?></section>
 
 <?php elseif ($tab === 'after_sales') : $sales = jl_get_user_after_sales($user->ID); ?>
 <section class="jl-card jl-panel"><h2>我的售后</h2><?php if (!$sales) : ?><p>暂无售后申请。可在“订单”中对已支付订单发起换货、维修或退款申请。</p><?php else : ?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>售后单</th><th>订单</th><th>类型</th><th>状态</th><th>原因</th><th>处理说明</th><th>申请时间</th></tr></thead><tbody><?php foreach ($sales as $row) : ?><tr><td>#<?php echo (int)$row['id']; ?></td><td>#<?php echo (int)$row['order_id']; ?></td><td><?php echo esc_html($row['type']); ?></td><td><?php echo esc_html($row['status']); ?></td><td><?php echo esc_html($row['reason']); ?></td><td><?php echo esc_html((string)($row['admin_note']??'')); ?></td><td><?php echo esc_html($row['created_at']); ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>

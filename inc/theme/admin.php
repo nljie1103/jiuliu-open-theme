@@ -9,7 +9,7 @@ add_action('admin_menu', static function (): void {
 });
 
 add_action('admin_enqueue_scripts', static function(string $hook): void {
-    if (!in_array($hook, ['appearance_page_jiuliu-theme-settings','toplevel_page_jiuliu-business'], true)) return;
+    if (!in_array($hook, ['appearance_page_jiuliu-theme-settings','toplevel_page_jiuliu-business','jiuliu_page_jiuliu-finance','jiuliu_page_jiuliu-payments','jiuliu_page_jiuliu-social-login'], true)) return;
     wp_enqueue_style('jl-admin-settings', JL_THEME_URL . '/assets/css/admin.css', [], JL_THEME_VERSION);
     wp_enqueue_script('jl-admin-settings', JL_THEME_URL . '/assets/js/admin-settings.js', [], JL_THEME_VERSION, true);
     wp_localize_script('jl-admin-settings', 'JLAdminSettings', [
@@ -32,7 +32,7 @@ add_action('admin_post_jl_theme_export', static function (): void {
     check_admin_referer('jl_theme_export');
     $payload = [
         'format'=>'jiuliu-open-theme-settings','version'=>JL_THEME_VERSION,'exported_at'=>gmdate('c'),
-        'settings'=>jl_get_settings(),'home_modules'=>jl_get_home_modules(),
+        'settings'=>jl_redact_secret_settings(jl_get_settings()),'home_modules'=>jl_get_home_modules(),
     ];
     if (!empty($_POST['include_legacy'])) $payload['legacy_zibll_options'] = jl_get_legacy_options();
     nocache_headers();
@@ -83,11 +83,13 @@ function jl_render_setting_field(string $key, array $field, mixed $value): void
         echo '<select id="jl-' . esc_attr($key) . '" name="' . esc_attr($name) . '"' . $attrs . '>';
         foreach ((array)($field['options']??[]) as $option=>$label) echo '<option value="' . esc_attr((string)$option) . '"' . selected((string)$value,(string)$option,false) . '>' . esc_html($label) . '</option>';
         echo '</select>';
-    } elseif ($type === 'textarea' || $type === 'code') {
-        echo '<textarea id="jl-' . esc_attr($key) . '" class="large-text ' . ($type==='code'?'code':'') . '" rows="' . ($type==='code'?8:4) . '" name="' . esc_attr($name) . '"' . $attrs . '>' . esc_textarea((string)$value) . '</textarea>';
+    } elseif (in_array($type, ['textarea', 'code', 'secret_textarea'], true)) {
+        $is_secret = $type === 'secret_textarea';
+        echo '<textarea id="jl-' . esc_attr($key) . '" class="large-text ' . ($type==='code'?'code':'') . '" rows="' . ($type==='code'?8:($is_secret?6:4)) . '" name="' . esc_attr($name) . '"' . $attrs . ' placeholder="' . ($is_secret && $value !== '' ? '已保存，留空保持不变' : '') . '">' . ($is_secret ? '' : esc_textarea((string)$value)) . '</textarea>';
     } else {
         $htmlType = in_array($type,['number','color','url','password'],true) ? $type : 'text';
-        echo '<input id="jl-' . esc_attr($key) . '" class="' . ($htmlType==='color'?'jl-color':'regular-text') . '" type="' . esc_attr($htmlType) . '" name="' . esc_attr($name) . '" value="' . esc_attr((string)$value) . '"';
+        $shown = $htmlType === 'password' ? '' : (string) $value;
+        echo '<input id="jl-' . esc_attr($key) . '" class="' . ($htmlType==='color'?'jl-color':'regular-text') . '" type="' . esc_attr($htmlType) . '" name="' . esc_attr($name) . '" value="' . esc_attr($shown) . '"' . ($htmlType === 'password' && $value !== '' ? ' placeholder="已保存，留空保持不变" autocomplete="new-password"' : '');
         foreach (['min','max','step'] as $attribute) if (isset($field[$attribute])) echo ' ' . $attribute . '="' . esc_attr((string)$field[$attribute]) . '"';
         echo $attrs . '>';
     }
@@ -110,7 +112,7 @@ function jl_render_home_module_editor(array $module, int $index): void
     echo '<label>分类<select name="modules['.$index.'][category]"><option value="0">全部</option>'; foreach($categories as $category) echo '<option value="'.(int)$category->term_id.'"'.selected((int)$module['category'],(int)$category->term_id,false).'>'.esc_html($category->name).'</option>'; echo '</select></label>';
     echo '<label>可见范围<select name="modules['.$index.'][visibility]">'; foreach(['all'=>'全部','guest'=>'仅访客','logged'=>'仅登录','desktop'=>'仅桌面','mobile'=>'仅手机'] as $value=>$label) echo '<option value="'.$value.'"'.selected($module['visibility'],$value,false).'>'.$label.'</option>'; echo '</select></label>';
     echo '<label>更多链接<input type="checkbox" name="modules['.$index.'][show_more]" value="1"'.checked(!empty($module['show_more']),true,false).'></label>';
-    echo '<label>背景色<input type="color" name="modules['.$index.'][background]" value="'.esc_attr($module['background']?:'#ffffff').'"></label>';
+    echo '<label>背景色<input type="color" name="modules['.$index.'][background]" value="'.esc_attr((string)($module['background']??'#ffffff')).'"></label>';
     echo '<label class="jl-module-html">内容 / HTML<textarea name="modules['.$index.'][html]" rows="4">'.esc_textarea($module['html']).'</textarea></label>';
     echo '</div></article>';
 }
@@ -119,9 +121,9 @@ function jl_render_theme_settings_page(): void
 {
     if (!current_user_can('manage_options')) return;
     $settings=array_merge(jl_settings_defaults(),jl_get_settings()); $modules=jl_get_home_modules(); $legacy=jl_get_legacy_options();
-    echo '<div class="wrap jl-settings-wrap"><h1>九流开放主题 0.4.0</h1>';
+    echo '<div class="wrap jl-settings-wrap"><h1>九流开放主题 '.esc_html(JL_THEME_VERSION).'</h1>';
     foreach (['updated'=>'设置和首页布局已保存。','imported'=>'设置已导入。','rolled_back'=>'已恢复到上一次保存前的快照。'] as $flag=>$message) if(!empty($_GET[$flag])) echo '<div class="notice notice-success"><p>'.esc_html($message).'</p></div>';
-    echo '<p class="jl-version-note"><strong>本版本定位：</strong>完整设置框架与模块化首页开发里程碑。支付、迁移和接口兼容仍按已验证契约逐项实现，不会用空处理器凑数量。</p>';
+    echo '<p class="jl-version-note"><strong>本版本定位：</strong>设置、首页、支付、社交登录、自动发货与财务能力的开发里程碑。接口兼容仍按已验证契约逐项实现，不会用空处理器凑数量。</p>';
     echo '<div class="jl-settings-layout"><div class="jl-settings-main"><form method="post" action="'.esc_url(admin_url('admin-post.php')).'" id="jl-theme-settings-form"><input type="hidden" name="action" value="jl_theme_save">'; wp_nonce_field('jl_theme_save');
     echo '<nav class="jl-settings-tabs">'; foreach(jl_settings_schema() as $id=>$section) echo '<button type="button" data-settings-tab="'.esc_attr($id).'">'.esc_html($section['title']).'</button>'; echo '<button type="button" data-settings-tab="homepage">首页搭建</button><button type="button" data-settings-tab="compat">兼容诊断</button></nav>';
     foreach(jl_settings_schema() as $id=>$section){ echo '<section class="jl-settings-panel" data-settings-panel="'.esc_attr($id).'"><h2>'.esc_html($section['title']).'</h2><table class="form-table">'; foreach($section['fields'] as $key=>$field) jl_render_setting_field($key,$field,$settings[$key]??($field['default']??'')); echo '</table></section>'; }
