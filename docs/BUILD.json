@@ -1,0 +1,27 @@
+{
+  "name": "九流开放主题",
+  "version": "0.4.0",
+  "build_date": "2026-07-29",
+  "source": "independent clean-room implementation continued from verified 0.3.1",
+  "release_tier": "functional alpha / isolated test environment only",
+  "database_version": "0.4.0",
+  "database_tables": 17,
+  "theme_settings": 78,
+  "home_module_types": 10,
+  "verification_environment": {
+    "os": "Debian 13.3 amd64",
+    "php": "8.4.16",
+    "wordpress": "7.0.2",
+    "mysql": "8.4.10",
+    "engine": "InnoDB",
+    "transaction_isolation": "REPEATABLE-READ"
+  },
+  "tests": {
+    "regression": 33,
+    "new_040": 13,
+    "contracts": 18,
+    "concurrent_pay_workers": 8,
+    "concurrent_refund_workers": 6,
+    "concurrent_adoption_workers": 8
+  }
+}

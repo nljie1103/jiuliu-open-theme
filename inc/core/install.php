@@ -1,0 +1,322 @@
+<?php
+/**
+ * Database schema and scheduled maintenance.
+ */
+
+defined('ABSPATH') || exit;
+
+function jl_install_schema(): void
+{
+    global $wpdb;
+    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+    $charset = $wpdb->get_charset_collate();
+    $accounts = jl_db_table('accounts');
+    $ledger = jl_db_table('account_ledger');
+    $orders = jl_db_table('orders');
+    $items = jl_db_table('order_items');
+    $entitlements = jl_db_table('entitlements');
+    $downloads = jl_db_table('download_tokens');
+    $download_logs = jl_db_table('download_logs');
+    $notifications = jl_db_table('notifications');
+    $follows = jl_db_table('follows');
+    $favorites = jl_db_table('favorites');
+    $signins = jl_db_table('signins');
+    $inventory = jl_db_table('inventory');
+    $refunds = jl_db_table('refunds');
+    $private_messages = jl_db_table('private_messages');
+    $coupons = jl_db_table('coupons');
+    $coupon_usages = jl_db_table('coupon_usages');
+    $after_sales = jl_db_table('after_sales');
+
+    $sql = [];
+    $sql[] = "CREATE TABLE {$accounts} (
+        user_id bigint(20) unsigned NOT NULL,
+        balance decimal(18,2) NOT NULL DEFAULT 0.00,
+        points bigint(20) NOT NULL DEFAULT 0,
+        experience bigint(20) NOT NULL DEFAULT 0,
+        version bigint(20) unsigned NOT NULL DEFAULT 0,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (user_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$ledger} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        asset varchar(20) NOT NULL,
+        amount decimal(18,2) NOT NULL,
+        balance_before decimal(18,2) NOT NULL,
+        balance_after decimal(18,2) NOT NULL,
+        reference_type varchar(40) NOT NULL DEFAULT '',
+        reference_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        idempotency_key varchar(100) NOT NULL,
+        note varchar(255) NOT NULL DEFAULT '',
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY idempotency_key (idempotency_key),
+        KEY user_asset (user_id,asset),
+        KEY reference (reference_type,reference_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$orders} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        order_no varchar(40) NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        order_type varchar(30) NOT NULL,
+        status varchar(20) NOT NULL DEFAULT 'pending',
+        currency varchar(10) NOT NULL DEFAULT 'CNY',
+        subtotal decimal(18,2) NOT NULL DEFAULT 0.00,
+        discount decimal(18,2) NOT NULL DEFAULT 0.00,
+        total decimal(18,2) NOT NULL DEFAULT 0.00,
+        points_total bigint(20) NOT NULL DEFAULT 0,
+        pay_method varchar(30) NOT NULL DEFAULT '',
+        provider_order_id varchar(120) NOT NULL DEFAULT '',
+        subject varchar(255) NOT NULL DEFAULT '',
+        object_type varchar(40) NOT NULL DEFAULT '',
+        object_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        extra longtext NULL,
+        created_at datetime NOT NULL,
+        expires_at datetime NULL,
+        paid_at datetime NULL,
+        closed_at datetime NULL,
+        refunded_at datetime NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY order_no (order_no),
+        KEY user_status (user_id,status),
+        KEY object_lookup (object_type,object_id),
+        KEY expires_at (expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$items} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        order_id bigint(20) unsigned NOT NULL,
+        item_type varchar(30) NOT NULL,
+        object_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        title varchar(255) NOT NULL DEFAULT '',
+        quantity int(10) unsigned NOT NULL DEFAULT 1,
+        unit_price decimal(18,2) NOT NULL DEFAULT 0.00,
+        points_price bigint(20) NOT NULL DEFAULT 0,
+        total decimal(18,2) NOT NULL DEFAULT 0.00,
+        extra longtext NULL,
+        PRIMARY KEY  (id),
+        KEY order_id (order_id),
+        KEY object_lookup (item_type,object_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$entitlements} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        object_type varchar(40) NOT NULL,
+        object_id bigint(20) unsigned NOT NULL,
+        order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        access_type varchar(30) NOT NULL DEFAULT 'purchase',
+        starts_at datetime NOT NULL,
+        expires_at datetime NULL,
+        revoked_at datetime NULL,
+        extra longtext NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY user_object_order (user_id,object_type,object_id,order_id),
+        KEY access_lookup (user_id,object_type,object_id,revoked_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$downloads} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        token_hash char(64) NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        post_id bigint(20) unsigned NOT NULL,
+        attachment_index int(10) unsigned NOT NULL DEFAULT 0,
+        ip_hash char(64) NOT NULL,
+        agent_hash char(64) NOT NULL,
+        max_uses int(10) unsigned NOT NULL DEFAULT 1,
+        uses int(10) unsigned NOT NULL DEFAULT 0,
+        expires_at datetime NOT NULL,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY token_hash (token_hash),
+        KEY user_post (user_id,post_id),
+        KEY expires_at (expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$download_logs} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        post_id bigint(20) unsigned NOT NULL,
+        attachment_index int(10) unsigned NOT NULL DEFAULT 0,
+        ip_hash char(64) NOT NULL,
+        agent_hash char(64) NOT NULL,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        KEY abuse_lookup (user_id,post_id,created_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$notifications} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        actor_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        type varchar(40) NOT NULL,
+        title varchar(255) NOT NULL,
+        content text NULL,
+        object_type varchar(40) NOT NULL DEFAULT '',
+        object_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        is_read tinyint(1) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        read_at datetime NULL,
+        PRIMARY KEY  (id),
+        KEY user_read (user_id,is_read),
+        KEY object_lookup (object_type,object_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$follows} (
+        follower_id bigint(20) unsigned NOT NULL,
+        followed_id bigint(20) unsigned NOT NULL,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (follower_id,followed_id),
+        KEY followed_id (followed_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$favorites} (
+        user_id bigint(20) unsigned NOT NULL,
+        object_type varchar(40) NOT NULL,
+        object_id bigint(20) unsigned NOT NULL,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (user_id,object_type,object_id),
+        KEY object_lookup (object_type,object_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$signins} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        sign_date date NOT NULL,
+        points bigint(20) NOT NULL DEFAULT 0,
+        experience bigint(20) NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY user_date (user_id,sign_date)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$inventory} (
+        product_id bigint(20) unsigned NOT NULL,
+        stock bigint(20) NOT NULL DEFAULT -1,
+        reserved bigint(20) NOT NULL DEFAULT 0,
+        sold bigint(20) NOT NULL DEFAULT 0,
+        version bigint(20) unsigned NOT NULL DEFAULT 0,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (product_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$refunds} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        order_id bigint(20) unsigned NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        status varchar(20) NOT NULL DEFAULT 'requested',
+        amount decimal(18,2) NOT NULL DEFAULT 0.00,
+        reason text NULL,
+        admin_note text NULL,
+        created_at datetime NOT NULL,
+        processed_at datetime NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY active_order (order_id,status),
+        KEY user_status (user_id,status)
+    ) {$charset};";
+
+
+    $sql[] = "CREATE TABLE {$private_messages} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        thread_key varchar(60) NOT NULL,
+        sender_id bigint(20) unsigned NOT NULL,
+        recipient_id bigint(20) unsigned NOT NULL,
+        content text NOT NULL,
+        is_read tinyint(1) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        read_at datetime NULL,
+        PRIMARY KEY  (id),
+        KEY thread_id (thread_key,id),
+        KEY recipient_read (recipient_id,is_read)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$coupons} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        code varchar(80) NOT NULL,
+        type varchar(20) NOT NULL DEFAULT 'fixed',
+        value decimal(18,2) NOT NULL DEFAULT 0.00,
+        minimum decimal(18,2) NOT NULL DEFAULT 0.00,
+        usage_limit int(10) unsigned NOT NULL DEFAULT 0,
+        per_user_limit int(10) unsigned NOT NULL DEFAULT 1,
+        starts_at datetime NULL,
+        expires_at datetime NULL,
+        enabled tinyint(1) unsigned NOT NULL DEFAULT 1,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY code (code),
+        KEY active_window (enabled,starts_at,expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$coupon_usages} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        coupon_id bigint(20) unsigned NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        order_id bigint(20) unsigned NOT NULL,
+        discount decimal(18,2) NOT NULL DEFAULT 0.00,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY coupon_order (coupon_id,order_id),
+        KEY coupon_user (coupon_id,user_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$after_sales} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        order_id bigint(20) unsigned NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        type varchar(20) NOT NULL,
+        status varchar(20) NOT NULL DEFAULT 'requested',
+        reason text NULL,
+        items longtext NULL,
+        admin_note text NULL,
+        created_at datetime NOT NULL,
+        processed_at datetime NULL,
+        PRIMARY KEY  (id),
+        KEY order_status (order_id,status),
+        KEY user_status (user_id,status)
+    ) {$charset};";
+
+    foreach ($sql as $statement) {
+        dbDelta($statement);
+    }
+
+    update_option('jl_db_version', JL_DB_VERSION, false);
+}
+
+function jl_maybe_install_schema(): void
+{
+    if (get_option('jl_db_version') !== JL_DB_VERSION) {
+        jl_install_schema();
+    }
+}
+add_action('init', 'jl_maybe_install_schema', 2);
+
+function jl_activate_theme(): void
+{
+    jl_install_schema();
+    if (!wp_next_scheduled('jl_hourly_maintenance')) {
+        wp_schedule_event(time() + 300, 'hourly', 'jl_hourly_maintenance');
+    }
+    if (!wp_next_scheduled('jl_daily_maintenance')) {
+        wp_schedule_event(time() + 600, 'daily', 'jl_daily_maintenance');
+    }
+    flush_rewrite_rules(false);
+}
+add_action('after_switch_theme', 'jl_activate_theme');
+
+add_action('switch_theme', static function (): void {
+    wp_clear_scheduled_hook('jl_hourly_maintenance');
+    wp_clear_scheduled_hook('jl_daily_maintenance');
+});
+
+add_action('jl_hourly_maintenance', static function (): void {
+    jl_close_expired_orders();
+    jl_cleanup_download_tokens();
+});
+
+add_action('jl_daily_maintenance', static function (): void {
+    jl_cleanup_expired_memberships();
+});

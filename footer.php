@@ -1,0 +1,8 @@
+</main>
+<footer class="jl-footer jl-footer--<?php echo esc_attr((string)jl_get_theme_value('footer_layout','columns')); ?>">
+  <div class="jl-container jl-footer__grid"><div><strong><?php bloginfo('name');?></strong><p><?php echo wp_kses_post((string)jl_get_theme_value('footer_text',get_bloginfo('description')));?></p></div><?php if(is_active_sidebar('footer-1'))dynamic_sidebar('footer-1');if(is_active_sidebar('footer-2'))dynamic_sidebar('footer-2');?></div>
+  <div class="jl-container jl-footer__bottom"><span><?php $copyright=(string)jl_get_theme_value('footer_copyright','');echo esc_html($copyright?:('© '.wp_date('Y').' '.get_bloginfo('name')));?></span><?php $icp=(string)jl_get_theme_value('footer_icp','');if($icp):?><a href="<?php echo esc_url((string)jl_get_theme_value('footer_icp_url','https://beian.miit.gov.cn/'));?>" rel="nofollow"><?php echo esc_html($icp);?></a><?php endif;?><?php wp_nav_menu(['theme_location'=>'footer','container'=>false,'fallback_cb'=>false]);?></div>
+</footer>
+<?php if(jl_value_enabled(jl_get_theme_value('mobile_bottom_nav',true))):?><nav class="jl-mobile-bottom" aria-label="手机快捷导航"><a href="<?php echo esc_url(home_url('/'));?>">首页</a><a href="<?php echo esc_url(get_post_type_archive_link('forum_post')?:home_url('/'));?>">社区</a><a href="<?php echo esc_url(home_url('/cart/'));?>">购物车</a><a href="<?php echo esc_url(home_url('/user/'));?>">我的</a></nav><?php endif;?>
+<?php if(jl_value_enabled(jl_get_theme_value('back_to_top',true))):?><button class="jl-back-top" type="button" data-jl-back-top aria-label="返回顶部">↑</button><?php endif;?>
+<?php wp_footer();?></body></html>
