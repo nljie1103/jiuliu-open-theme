@@ -413,4 +413,31 @@
 
   paymentModal?.addEventListener('click', (event) => { if (event.target === paymentModal) closePaymentModal(); });
   doc.addEventListener('keydown', (event) => { if (event.key === 'Escape' && paymentModal && !paymentModal.hidden) closePaymentModal(); });
+
+
+  const searchClose = doc.querySelector('[data-jl-search-close]');
+  searchClose?.addEventListener('click', () => { if (searchPanel) searchPanel.hidden = true; });
+  doc.addEventListener('keydown', (event) => { if (event.key === 'Escape' && searchPanel && !searchPanel.hidden) searchPanel.hidden = true; });
+
+  const topbar = doc.querySelector('[data-jl-topbar]');
+  if (topbar && localStorage.getItem('jl-topbar-closed') === '1') topbar.hidden = true;
+  doc.querySelector('[data-jl-topbar-close]')?.addEventListener('click', () => { if (topbar) topbar.hidden = true; localStorage.setItem('jl-topbar-closed', '1'); });
+
+  const header = doc.querySelector('[data-jl-header]');
+  if (header?.classList.contains('is-auto-hide')) {
+    let lastY = window.scrollY;
+    window.addEventListener('scroll', () => {
+      const current = window.scrollY;
+      header.classList.toggle('is-hidden', current > lastY && current > 120);
+      lastY = current;
+    }, { passive: true });
+  }
+
+  if ('IntersectionObserver' in window && doc.body.classList.contains('jl-animations_enabled')) {
+    const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
+      if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); }
+    }), { rootMargin: '0px 0px -8% 0px' });
+    doc.querySelectorAll('.jl-home-module,.jl-card,.jl-widget').forEach((el) => { el.classList.add('jl-reveal'); observer.observe(el); });
+  }
+
 })();

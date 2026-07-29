@@ -60,7 +60,7 @@ if (jl_value_enabled(jl_get_setting('affiliate_enabled', false))) $nav['affiliat
 </article>
 <?php endforeach; ?></div><?php endif; ?>
 <p class="jl-action-message" aria-live="polite"></p>
-<?php $legacy_orders = jl_get_current_user_orders(10); if ($legacy_orders) : ?><details><summary>旧子比订单只读数据</summary><pre><?php echo esc_html(jl_json_encode($legacy_orders)); ?></pre></details><?php endif; ?>
+
 </section>
 
 <?php elseif ($tab === 'wallet') : $ledger = jl_get_account_ledger($user->ID); ?>

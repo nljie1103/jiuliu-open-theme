@@ -1,141 +1,95 @@
 <?php
-/** Settings, diagnostics, orders, and refund administration. */
-
+/** Appearance console and business administration. */
 defined('ABSPATH') || exit;
 
 add_action('admin_menu', static function (): void {
-    add_theme_page('九流主题设置', '九流主题设置', 'manage_options', 'jiuliu-theme-settings', 'jl_render_theme_settings_page');
-    add_menu_page('九流业务中心', '九流业务', 'manage_options', 'jiuliu-business', 'jl_render_business_page', 'dashicons-money-alt', 58);
+    add_theme_page('九流外观控制台','九流主题设置','manage_options','jiuliu-theme-settings','jl_render_theme_settings_page');
+    add_menu_page('九流业务中心','九流业务','manage_options','jiuliu-business','jl_render_business_page','dashicons-money-alt',58);
 });
 
 add_action('admin_enqueue_scripts', static function(string $hook): void {
-    if (!in_array($hook, ['appearance_page_jiuliu-theme-settings','toplevel_page_jiuliu-business','jiuliu_page_jiuliu-finance','jiuliu_page_jiuliu-payments','jiuliu_page_jiuliu-social-login'], true)) return;
-    wp_enqueue_style('jl-admin-settings', JL_THEME_URL . '/assets/css/admin.css', [], JL_THEME_VERSION);
-    wp_enqueue_script('jl-admin-settings', JL_THEME_URL . '/assets/js/admin-settings.js', [], JL_THEME_VERSION, true);
-    wp_localize_script('jl-admin-settings', 'JLAdminSettings', [
-        'moduleTypes'=>jl_home_module_types(),
-        'previewUrl'=>add_query_arg('jl_preview','1',home_url('/')),
-        'confirmRemove'=>'确认删除这个首页模块吗？',
+    if(!in_array($hook,['appearance_page_jiuliu-theme-settings','toplevel_page_jiuliu-business','jiuliu_page_jiuliu-finance','jiuliu_page_jiuliu-payments','jiuliu_page_jiuliu-social-login'],true))return;
+    wp_enqueue_media();
+    wp_enqueue_style('jl-admin-settings',JL_THEME_URL.'/assets/css/admin.css',[],JL_THEME_VERSION);
+    wp_enqueue_script('jl-admin-settings',JL_THEME_URL.'/assets/js/admin-settings.js',['jquery','jquery-ui-sortable'],JL_THEME_VERSION,true);
+    wp_localize_script('jl-admin-settings','JLAdminSettings',[
+        'moduleTypes'=>jl_home_module_types(),'previewUrl'=>add_query_arg('jl_preview','1',home_url('/')),
+        'confirmRemove'=>'确认删除这个首页模块吗？','settingCount'=>jl_settings_count(),'sectionCount'=>count(jl_settings_schema()),
     ]);
 });
 
-add_action('admin_post_jl_theme_save', static function (): void {
-    if (!current_user_can('manage_options')) wp_die('没有权限。');
-    check_admin_referer('jl_theme_save');
-    jl_update_theme_settings(is_array($_POST['settings'] ?? null) ? wp_unslash($_POST['settings']) : []);
-    jl_update_home_modules(is_array($_POST['modules'] ?? null) ? wp_unslash($_POST['modules']) : []);
-    wp_safe_redirect(add_query_arg(['page'=>'jiuliu-theme-settings','updated'=>'1'], admin_url('themes.php'))); exit;
+add_action('admin_post_jl_theme_save', static function():void{
+    if(!current_user_can('manage_options'))wp_die('没有权限。');check_admin_referer('jl_theme_save');
+    jl_update_theme_settings(is_array($_POST['settings']??null)?wp_unslash($_POST['settings']):[]);
+    jl_update_home_modules(is_array($_POST['modules']??null)?wp_unslash($_POST['modules']):[]);
+    wp_safe_redirect(add_query_arg(['page'=>'jiuliu-theme-settings','updated'=>'1'],admin_url('themes.php')));exit;
+});
+add_action('admin_post_jl_theme_preset',static function():void{
+    if(!current_user_can('manage_options'))wp_die('没有权限。');check_admin_referer('jl_theme_preset');
+    jl_apply_theme_preset(sanitize_key((string)($_POST['preset']??'')));
+    wp_safe_redirect(add_query_arg(['page'=>'jiuliu-theme-settings','preset'=>'1'],admin_url('themes.php')));exit;
+});
+add_action('admin_post_jl_theme_export',static function():void{
+    if(!current_user_can('manage_options'))wp_die('没有权限。');check_admin_referer('jl_theme_export');
+    $payload=['format'=>'jiuliu-open-theme-settings','version'=>JL_THEME_VERSION,'exported_at'=>gmdate('c'),'settings'=>jl_redact_secret_settings(jl_get_settings()),'home_modules'=>jl_get_home_modules()];
+    nocache_headers();header('Content-Type: application/json; charset=utf-8');header('Content-Disposition: attachment; filename="jiuliu-theme-settings-'.gmdate('Ymd-His').'.json"');
+    echo wp_json_encode($payload,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;
+});
+add_action('admin_post_jl_theme_import',static function():void{
+    if(!current_user_can('manage_options'))wp_die('没有权限。');check_admin_referer('jl_theme_import');$raw=trim((string)wp_unslash($_POST['import_json']??''));
+    if(!empty($_FILES['import_file']['tmp_name'])&&is_uploaded_file($_FILES['import_file']['tmp_name'])){if((int)$_FILES['import_file']['size']>2*1024*1024)wp_die('导入文件超过 2MB。');$raw=(string)file_get_contents($_FILES['import_file']['tmp_name']);}
+    $payload=json_decode($raw,true);if(!is_array($payload)||($payload['format']??'')!=='jiuliu-open-theme-settings')wp_die('不是有效的九流主题设置文件。');
+    if(isset($payload['settings'])&&is_array($payload['settings']))jl_update_theme_settings($payload['settings']);if(isset($payload['home_modules'])&&is_array($payload['home_modules']))jl_update_home_modules($payload['home_modules']);
+    wp_safe_redirect(add_query_arg(['page'=>'jiuliu-theme-settings','imported'=>'1'],admin_url('themes.php')));exit;
+});
+add_action('admin_post_jl_theme_rollback',static function():void{
+    if(!current_user_can('manage_options'))wp_die('没有权限。');check_admin_referer('jl_theme_rollback');$index=max(0,(int)($_POST['snapshot']??0));$history=get_option('jl_theme_settings_history',[]);
+    if(isset($history[$index])&&is_array($history[$index])){if(is_array($history[$index]['settings']??null))update_option('jl_theme_settings',$history[$index]['settings'],false);if(is_array($history[$index]['modules']??null))update_option('jl_home_modules',$history[$index]['modules'],false);jl_get_settings(true);jl_get_home_modules(true);}
+    wp_safe_redirect(add_query_arg(['page'=>'jiuliu-theme-settings','rolled_back'=>'1'],admin_url('themes.php')));exit;
 });
 
-add_action('admin_post_jl_theme_export', static function (): void {
-    if (!current_user_can('manage_options')) wp_die('没有权限。');
-    check_admin_referer('jl_theme_export');
-    $payload = [
-        'format'=>'jiuliu-open-theme-settings','version'=>JL_THEME_VERSION,'exported_at'=>gmdate('c'),
-        'settings'=>jl_redact_secret_settings(jl_get_settings()),'home_modules'=>jl_get_home_modules(),
-    ];
-    if (!empty($_POST['include_legacy'])) $payload['legacy_zibll_options'] = jl_get_legacy_options();
-    nocache_headers();
-    header('Content-Type: application/json; charset=utf-8');
-    header('Content-Disposition: attachment; filename="jiuliu-theme-settings-' . gmdate('Ymd-His') . '.json"');
-    echo wp_json_encode($payload, JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES); exit;
-});
-
-add_action('admin_post_jl_theme_import', static function (): void {
-    if (!current_user_can('manage_options')) wp_die('没有权限。');
-    check_admin_referer('jl_theme_import');
-    $raw = trim((string) wp_unslash($_POST['import_json'] ?? ''));
-    if (!empty($_FILES['import_file']['tmp_name']) && is_uploaded_file($_FILES['import_file']['tmp_name'])) {
-        if ((int) $_FILES['import_file']['size'] > 2*1024*1024) wp_die('导入文件超过 2MB。');
-        $raw = (string) file_get_contents($_FILES['import_file']['tmp_name']);
-    }
-    $payload = json_decode($raw, true);
-    if (!is_array($payload) || ($payload['format'] ?? '') !== 'jiuliu-open-theme-settings') wp_die('不是有效的九流主题设置文件。');
-    if (isset($payload['settings']) && is_array($payload['settings'])) jl_update_theme_settings($payload['settings']);
-    if (isset($payload['home_modules']) && is_array($payload['home_modules'])) jl_update_home_modules($payload['home_modules']);
-    if (!empty($_POST['import_legacy']) && isset($payload['legacy_zibll_options']) && is_array($payload['legacy_zibll_options'])) {
-        update_option('zibll_options', $payload['legacy_zibll_options'], false); jl_get_legacy_options(true);
-    }
-    wp_safe_redirect(add_query_arg(['page'=>'jiuliu-theme-settings','imported'=>'1'], admin_url('themes.php'))); exit;
-});
-
-add_action('admin_post_jl_theme_rollback', static function (): void {
-    if (!current_user_can('manage_options')) wp_die('没有权限。');
-    check_admin_referer('jl_theme_rollback');
-    $settings = get_option('jl_theme_settings_backup', []);
-    $modules = get_option('jl_home_modules_backup', []);
-    if (is_array($settings['settings'] ?? null)) { update_option('jl_theme_settings', $settings['settings'], false); jl_get_settings(true); }
-    if (is_array($modules['modules'] ?? null)) { update_option('jl_home_modules', $modules['modules'], false); jl_get_home_modules(true); }
-    wp_safe_redirect(add_query_arg(['page'=>'jiuliu-theme-settings','rolled_back'=>'1'], admin_url('themes.php'))); exit;
-});
-
-function jl_render_setting_field(string $key, array $field, mixed $value): void
+function jl_render_setting_field(string $key,array $field,mixed $value):void
 {
-    $name = 'settings[' . $key . ']';
-    $type = (string) ($field['type'] ?? 'text');
-    $attrs = ' data-jl-setting="' . esc_attr($key) . '"';
-    if (!empty($field['preview'])) $attrs .= ' data-jl-preview="1"';
-    $depends = jl_setting_dependencies_json($field);
-    echo '<tr class="jl-setting-row"' . ($depends ? ' data-depends="' . esc_attr($depends) . '"' : '') . '><th><label for="jl-' . esc_attr($key) . '">' . esc_html($field['label'] ?? $key) . '</label></th><td>';
-    if ($type === 'checkbox') {
-        echo '<label class="jl-switch"><input id="jl-' . esc_attr($key) . '" type="checkbox" name="' . esc_attr($name) . '" value="1"' . checked(jl_value_enabled($value), true, false) . $attrs . '><span></span></label>';
-    } elseif ($type === 'select') {
-        echo '<select id="jl-' . esc_attr($key) . '" name="' . esc_attr($name) . '"' . $attrs . '>';
-        foreach ((array)($field['options']??[]) as $option=>$label) echo '<option value="' . esc_attr((string)$option) . '"' . selected((string)$value,(string)$option,false) . '>' . esc_html($label) . '</option>';
-        echo '</select>';
-    } elseif (in_array($type, ['textarea', 'code', 'secret_textarea'], true)) {
-        $is_secret = $type === 'secret_textarea';
-        echo '<textarea id="jl-' . esc_attr($key) . '" class="large-text ' . ($type==='code'?'code':'') . '" rows="' . ($type==='code'?8:($is_secret?6:4)) . '" name="' . esc_attr($name) . '"' . $attrs . ' placeholder="' . ($is_secret && $value !== '' ? '已保存，留空保持不变' : '') . '">' . ($is_secret ? '' : esc_textarea((string)$value)) . '</textarea>';
-    } else {
-        $htmlType = in_array($type,['number','color','url','password'],true) ? $type : 'text';
-        $shown = $htmlType === 'password' ? '' : (string) $value;
-        echo '<input id="jl-' . esc_attr($key) . '" class="' . ($htmlType==='color'?'jl-color':'regular-text') . '" type="' . esc_attr($htmlType) . '" name="' . esc_attr($name) . '" value="' . esc_attr($shown) . '"' . ($htmlType === 'password' && $value !== '' ? ' placeholder="已保存，留空保持不变" autocomplete="new-password"' : '');
-        foreach (['min','max','step'] as $attribute) if (isset($field[$attribute])) echo ' ' . $attribute . '="' . esc_attr((string)$field[$attribute]) . '"';
-        echo $attrs . '>';
-    }
-    if (!empty($field['unit'])) echo ' <span class="description">' . esc_html($field['unit']) . '</span>';
-    if (!empty($field['description'])) echo '<p class="description">' . esc_html($field['description']) . '</p>';
-    echo '</td></tr>';
+    $name='settings['.$key.']';$type=(string)($field['type']??'text');$attrs=' data-jl-setting="'.esc_attr($key).'"';if(!empty($field['css_var']))$attrs.=' data-jl-preview-var="'.esc_attr((string)$field['css_var']).'"';
+    $depends=jl_setting_dependencies_json($field);$search=strtolower((string)($field['label']??$key).' '.$key.' '.($field['description']??''));
+    echo '<div class="jl-setting-card" data-setting-search="'.esc_attr($search).'"'.($depends?' data-depends="'.esc_attr($depends).'"':'').'><div class="jl-setting-label"><label for="jl-'.esc_attr($key).'">'.esc_html($field['label']??$key).'</label><code>'.esc_html($key).'</code></div><div class="jl-setting-control">';
+    if($type==='checkbox')echo '<label class="jl-switch"><input id="jl-'.esc_attr($key).'" type="checkbox" name="'.esc_attr($name).'" value="1"'.checked(jl_value_enabled($value),true,false).$attrs.'><span></span></label>';
+    elseif($type==='select'){echo '<select id="jl-'.esc_attr($key).'" name="'.esc_attr($name).'"'.$attrs.'>';foreach((array)($field['options']??[]) as $option=>$label)echo '<option value="'.esc_attr((string)$option).'"'.selected((string)$value,(string)$option,false).'>'.esc_html($label).'</option>';echo '</select>';}
+    elseif(in_array($type,['textarea','code','secret_textarea'],true)){$secret=$type==='secret_textarea';echo '<textarea id="jl-'.esc_attr($key).'" class="large-text '.($type==='code'?'code':'').'" rows="'.($type==='code'?7:4).'" name="'.esc_attr($name).'"'.$attrs.' placeholder="'.($secret&&$value!==''?'已保存，留空保持不变':'').'">'.($secret?'':esc_textarea((string)$value)).'</textarea>';}
+    elseif($type==='media'){echo '<div class="jl-media-control"><input id="jl-'.esc_attr($key).'" class="regular-text" type="url" name="'.esc_attr($name).'" value="'.esc_attr((string)$value).'"'.$attrs.'><button type="button" class="button" data-jl-media>选择媒体</button><button type="button" class="button-link-delete" data-jl-media-clear>清除</button><span class="jl-media-preview">'.($value?'<img src="'.esc_url((string)$value).'" alt="">':'').'</span></div>';}
+    else{$htmlType=in_array($type,['number','color','url','password'],true)?$type:'text';$shown=$htmlType==='password'?'':(string)$value;echo '<input id="jl-'.esc_attr($key).'" class="'.($htmlType==='color'?'jl-color':'regular-text').'" type="'.esc_attr($htmlType).'" name="'.esc_attr($name).'" value="'.esc_attr($shown).'"'.($htmlType==='password'&&$value!==''?' placeholder="已保存，留空保持不变" autocomplete="new-password"':'');foreach(['min','max','step'] as $a)if(isset($field[$a]))echo ' '.$a.'="'.esc_attr((string)$field[$a]).'"';echo $attrs.'>';}
+    if(!empty($field['unit']))echo ' <span class="description">'.esc_html((string)$field['unit']).'</span>';if(!empty($field['description']))echo '<p class="description">'.esc_html((string)$field['description']).'</p>';echo '</div></div>';
 }
 
-function jl_render_home_module_editor(array $module, int $index): void
+function jl_render_home_module_editor(array $module,int $index):void
 {
-    $types=jl_home_module_types(); $categories=get_categories(['hide_empty'=>false]);
-    echo '<article class="jl-module-editor" data-module-index="' . $index . '"><header><span class="dashicons dashicons-move"></span><strong>' . esc_html($types[$module['type']]??$module['type']) . '</strong><button type="button" class="button-link-delete" data-remove-module>删除</button></header><div class="jl-module-fields">';
+    $module=array_merge(jl_home_module_defaults((string)($module['type']??'latest_posts')),$module);$types=jl_home_module_types();$categories=get_categories(['hide_empty'=>false]);
+    echo '<article class="jl-module-editor" data-module-index="'.$index.'"><header><span class="dashicons dashicons-move"></span><strong>'.esc_html($types[$module['type']]??$module['type']).'</strong><div><button type="button" class="button-link" data-toggle-module>折叠</button> <button type="button" class="button-link" data-duplicate-module>复制</button> <button type="button" class="button-link-delete" data-remove-module>删除</button></div></header><div class="jl-module-fields">';
     echo '<input type="hidden" name="modules['.$index.'][id]" value="'.esc_attr($module['id']).'">';
-    echo '<label>类型<select name="modules['.$index.'][type]" data-module-type>'; foreach($types as $value=>$label) echo '<option value="'.esc_attr($value).'"'.selected($module['type'],$value,false).'>'.esc_html($label).'</option>'; echo '</select></label>';
+    echo '<label>类型<select name="modules['.$index.'][type]" data-module-type>';foreach($types as $value=>$label)echo '<option value="'.esc_attr($value).'"'.selected($module['type'],$value,false).'>'.esc_html($label).'</option>';echo '</select></label>';
     echo '<label>启用<input type="checkbox" name="modules['.$index.'][enabled]" value="1"'.checked(!empty($module['enabled']),true,false).'></label>';
-    echo '<label>标题<input name="modules['.$index.'][title]" value="'.esc_attr($module['title']).'"></label>';
-    echo '<label>数量<input type="number" min="1" max="24" name="modules['.$index.'][count]" value="'.(int)$module['count'].'"></label>';
-    echo '<label>布局<select name="modules['.$index.'][layout]">'; foreach(['cover'=>'封面','grid'=>'网格','list'=>'列表','compact'=>'紧凑','minimal'=>'极简','cards'=>'卡片'] as $value=>$label) echo '<option value="'.$value.'"'.selected($module['layout'],$value,false).'>'.$label.'</option>'; echo '</select></label>';
-    echo '<label>列数<select name="modules['.$index.'][columns]">'; for($i=1;$i<=4;$i++) echo '<option value="'.$i.'"'.selected((int)$module['columns'],$i,false).'>'.$i.'</option>'; echo '</select></label>';
-    echo '<label>分类<select name="modules['.$index.'][category]"><option value="0">全部</option>'; foreach($categories as $category) echo '<option value="'.(int)$category->term_id.'"'.selected((int)$module['category'],(int)$category->term_id,false).'>'.esc_html($category->name).'</option>'; echo '</select></label>';
-    echo '<label>可见范围<select name="modules['.$index.'][visibility]">'; foreach(['all'=>'全部','guest'=>'仅访客','logged'=>'仅登录','desktop'=>'仅桌面','mobile'=>'仅手机'] as $value=>$label) echo '<option value="'.$value.'"'.selected($module['visibility'],$value,false).'>'.$label.'</option>'; echo '</select></label>';
-    echo '<label>更多链接<input type="checkbox" name="modules['.$index.'][show_more]" value="1"'.checked(!empty($module['show_more']),true,false).'></label>';
-    echo '<label>背景色<input type="color" name="modules['.$index.'][background]" value="'.esc_attr((string)($module['background']??'#ffffff')).'"></label>';
-    echo '<label class="jl-module-html">内容 / HTML<textarea name="modules['.$index.'][html]" rows="4">'.esc_textarea($module['html']).'</textarea></label>';
-    echo '</div></article>';
+    foreach(['title'=>'标题','subtitle'=>'副标题','button_text'=>'按钮文字','button_url'=>'按钮链接'] as $key=>$label)echo '<label>'.$label.'<input name="modules['.$index.']['.$key.']" value="'.esc_attr((string)$module[$key]).'"></label>';
+    echo '<label>数量<input type="number" min="1" max="50" name="modules['.$index.'][count]" value="'.(int)$module['count'].'"></label><label>布局<select name="modules['.$index.'][layout]">';foreach(['cover'=>'封面','grid'=>'网格','list'=>'列表','compact'=>'紧凑','minimal'=>'极简','cards'=>'卡片','masonry'=>'瀑布流','carousel'=>'轮播'] as $value=>$label)echo '<option value="'.$value.'"'.selected($module['layout'],$value,false).'>'.$label.'</option>';echo '</select></label>';
+    echo '<label>列数<select name="modules['.$index.'][columns]">';for($i=1;$i<=6;$i++)echo '<option value="'.$i.'"'.selected((int)$module['columns'],$i,false).'>'.$i.'</option>';echo '</select></label>';
+    echo '<label>分类<select name="modules['.$index.'][category]"><option value="0">全部</option>';foreach($categories as $category)echo '<option value="'.(int)$category->term_id.'"'.selected((int)$module['category'],(int)$category->term_id,false).'>'.esc_html($category->name).'</option>';echo '</select></label>';
+    echo '<label>可见范围<select name="modules['.$index.'][visibility]">';foreach(['all'=>'全部','guest'=>'仅访客','logged'=>'仅登录','desktop'=>'仅桌面','tablet'=>'仅平板','mobile'=>'仅手机'] as $value=>$label)echo '<option value="'.$value.'"'.selected($module['visibility'],$value,false).'>'.$label.'</option>';echo '</select></label>';
+    echo '<label>显示更多<input type="checkbox" name="modules['.$index.'][show_more]" value="1"'.checked(!empty($module['show_more']),true,false).'></label><label>背景色<input type="color" name="modules['.$index.'][background]" value="'.esc_attr((string)$module['background']).'"></label><label>背景图片<div class="jl-media-control"><input type="url" name="modules['.$index.'][background_image]" value="'.esc_attr((string)$module['background_image']).'"><button type="button" class="button" data-jl-media>选择</button></div></label>';
+    echo '<label class="jl-module-html">内容 / JSON / HTML<textarea name="modules['.$index.'][html]" rows="5">'.esc_textarea((string)$module['html']).'</textarea></label></div></article>';
 }
 
-function jl_render_theme_settings_page(): void
+function jl_render_theme_settings_page():void
 {
-    if (!current_user_can('manage_options')) return;
-    $settings=array_merge(jl_settings_defaults(),jl_get_settings()); $modules=jl_get_home_modules(); $legacy=jl_get_legacy_options();
-    echo '<div class="wrap jl-settings-wrap"><h1>九流开放主题 '.esc_html(JL_THEME_VERSION).'</h1>';
-    foreach (['updated'=>'设置和首页布局已保存。','imported'=>'设置已导入。','rolled_back'=>'已恢复到上一次保存前的快照。'] as $flag=>$message) if(!empty($_GET[$flag])) echo '<div class="notice notice-success"><p>'.esc_html($message).'</p></div>';
-    echo '<p class="jl-version-note"><strong>本版本定位：</strong>设置、首页、支付、社交登录、自动发货与财务能力的开发里程碑。接口兼容仍按已验证契约逐项实现，不会用空处理器凑数量。</p>';
-    echo '<div class="jl-settings-layout"><div class="jl-settings-main"><form method="post" action="'.esc_url(admin_url('admin-post.php')).'" id="jl-theme-settings-form"><input type="hidden" name="action" value="jl_theme_save">'; wp_nonce_field('jl_theme_save');
-    echo '<nav class="jl-settings-tabs">'; foreach(jl_settings_schema() as $id=>$section) echo '<button type="button" data-settings-tab="'.esc_attr($id).'">'.esc_html($section['title']).'</button>'; echo '<button type="button" data-settings-tab="homepage">首页搭建</button><button type="button" data-settings-tab="compat">兼容诊断</button></nav>';
-    foreach(jl_settings_schema() as $id=>$section){ echo '<section class="jl-settings-panel" data-settings-panel="'.esc_attr($id).'"><h2>'.esc_html($section['title']).'</h2><table class="form-table">'; foreach($section['fields'] as $key=>$field) jl_render_setting_field($key,$field,$settings[$key]??($field['default']??'')); echo '</table></section>'; }
-    echo '<section class="jl-settings-panel" data-settings-panel="homepage"><div class="jl-panel-heading"><div><h2>首页模块化搭建</h2><p>拖动排序、添加模块并控制访客/登录、桌面/手机可见范围。</p></div><button type="button" class="button" data-add-module>添加模块</button></div><div id="jl-home-modules">'; foreach($modules as $index=>$module) jl_render_home_module_editor($module,$index); echo '</div></section>';
-    $registry=jl_compatibility_registry(); $implementedHooks=count(array_filter($registry['hooks'],fn($x)=>$x['status']==='implemented')); $implementedAjax=count(array_filter($registry['ajax'],fn($x)=>$x['status']==='implemented'));
-    echo '<section class="jl-settings-panel" data-settings-panel="compat"><h2>兼容与数据诊断</h2><div class="jl-stat-grid"><div><strong>'.count($legacy).'</strong><span>旧设置顶级键</span></div><div><strong>'.count(jl_get_legacy_slides()).'</strong><span>旧幻灯片</span></div><div><strong>'.$implementedHooks.'/'.count($registry['hooks']).'</strong><span>已确认事件契约</span></div><div><strong>'.$implementedAjax.'/'.count($registry['ajax']).'</strong><span>已安全转接 AJAX</span></div></div><input class="regular-text" type="search" placeholder="搜索旧设置键" data-legacy-search><table class="widefat striped jl-legacy-table"><thead><tr><th>设置键</th><th>类型</th><th>摘要</th></tr></thead><tbody>';
-    foreach($legacy as $key=>$value){ $summary=is_scalar($value)?(string)$value:wp_json_encode($value,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES); echo '<tr data-legacy-key="'.esc_attr(strtolower((string)$key)).'"><td><code>'.esc_html((string)$key).'</code></td><td>'.esc_html(gettype($value)).'</td><td>'.esc_html(mb_substr((string)$summary,0,180)).'</td></tr>'; }
-    echo '</tbody></table><h3>兼容契约注册表</h3><table class="widefat striped"><thead><tr><th>接口</th><th>类型</th><th>状态</th><th>说明</th></tr></thead><tbody>';
-    foreach(['hooks'=>'Hook','ajax'=>'AJAX'] as $kind=>$label) foreach($registry[$kind] as $name=>$item) echo '<tr><td><code>'.esc_html($name).'</code></td><td>'.$label.'</td><td>'.esc_html($item['status']).'</td><td>'.esc_html($item['reason']??('风险：'.($item['risk']??'已知'))).'</td></tr>';
-    echo '</tbody></table></section><div class="jl-save-bar">'.get_submit_button('保存全部设置','primary large','submit',false).'<span>保存前会自动保留一份回滚快照。</span></div></form>';
-    echo '<div class="jl-tools"><h2>导入、导出与回滚</h2><div class="jl-tools-grid"><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_theme_export">'; wp_nonce_field('jl_theme_export'); echo '<label><input type="checkbox" name="include_legacy" value="1"> 包含原 zibll_options</label><p><button class="button">导出 JSON</button></p></form><form method="post" enctype="multipart/form-data" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_theme_import">'; wp_nonce_field('jl_theme_import'); echo '<input type="file" name="import_file" accept="application/json,.json"><textarea name="import_json" rows="4" placeholder="或粘贴 JSON"></textarea><label><input type="checkbox" name="import_legacy" value="1"> 同时导入旧设置</label><p><button class="button">导入</button></p></form><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_theme_rollback">'; wp_nonce_field('jl_theme_rollback'); echo '<p>恢复最近一次保存之前的设置与首页模块。</p><button class="button">回滚一次</button></form></div></div></div>';
-    echo '<aside class="jl-preview-pane"><div class="jl-preview-toolbar"><strong>实时预览</strong><button type="button" class="button" data-refresh-preview>刷新</button></div><iframe title="主题实时预览" src="'.esc_url(add_query_arg('jl_preview','1',home_url('/'))).'" data-jl-preview-frame></iframe></aside></div></div>';
+    if(!current_user_can('manage_options'))return;$settings=array_merge(jl_settings_defaults(),jl_get_settings());$modules=jl_get_home_modules();$history=get_option('jl_theme_settings_history',[]);
+    echo '<div class="wrap jl-settings-wrap"><div class="jl-console-header"><div><h1>九流外观控制台 <small>'.esc_html(JL_THEME_VERSION).'</small></h1><p>干净安装后从这里重新配置外观，不依赖旧主题设置或迁移数据。</p></div><div class="jl-console-stats"><span><strong>'.count(jl_appearance_settings_schema()).'</strong>外观分区</span><span><strong>'.jl_appearance_settings_count().'</strong>外观配置</span><span><strong>'.jl_settings_count().'</strong>全部配置</span><span><strong>'.count(jl_home_module_types()).'</strong>首页模块</span></div></div>';
+    foreach(['updated'=>'全部设置已保存。','imported'=>'配置已导入。','rolled_back'=>'已恢复历史快照。','preset'=>'外观预设已应用。'] as $flag=>$message)if(!empty($_GET[$flag]))echo '<div class="notice notice-success"><p>'.esc_html($message).'</p></div>';
+    echo '<div class="jl-preset-bar"><strong>快速预设</strong>';foreach(jl_theme_presets() as $key=>$preset){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_theme_preset"><input type="hidden" name="preset" value="'.esc_attr($key).'">';wp_nonce_field('jl_theme_preset');echo '<button class="button">'.esc_html($preset['label']).'</button></form>';}echo '</div>';
+    echo '<div class="jl-settings-layout"><div class="jl-settings-main"><div class="jl-settings-search"><input type="search" placeholder="搜索设置名称、键名或说明…" data-jl-setting-search><span data-jl-search-count></span></div><form method="post" action="'.esc_url(admin_url('admin-post.php')).'" id="jl-theme-settings-form"><input type="hidden" name="action" value="jl_theme_save">';wp_nonce_field('jl_theme_save');
+    echo '<nav class="jl-settings-tabs">';foreach(jl_settings_schema() as $id=>$section)echo '<button type="button" data-settings-tab="'.esc_attr($id).'">'.esc_html((string)($section['title']??$id)).'</button>';echo '<button type="button" data-settings-tab="homepage">首页搭建</button><button type="button" data-settings-tab="tools">导入与快照</button></nav>';
+    foreach(jl_settings_schema() as $id=>$section){echo '<section class="jl-settings-panel" data-settings-panel="'.esc_attr($id).'"><div class="jl-panel-heading"><div><h2>'.esc_html((string)($section['title']??$id)).'</h2><p>'.count($section['fields']).' 项设置</p></div></div><div class="jl-setting-grid">';foreach((array)($section['fields']??[]) as $key=>$field)jl_render_setting_field($key,$field,$settings[$key]??($field['default']??''));echo '</div></section>';}
+    echo '<section class="jl-settings-panel" data-settings-panel="homepage"><div class="jl-panel-heading"><div><h2>首页模块搭建</h2><p>支持拖拽排序、复制、折叠、设备可见性和模块背景。</p></div><button type="button" class="button button-primary" data-add-module>添加模块</button></div><div id="jl-home-modules">';foreach($modules as $index=>$module)jl_render_home_module_editor($module,$index);echo '</div></section>';
+    echo '<section class="jl-settings-panel" data-settings-panel="tools"><h2>导入、导出与历史快照</h2><div class="jl-tools-grid"><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_theme_export">';wp_nonce_field('jl_theme_export');echo '<p>导出当前原生主题设置和首页模块。</p><button class="button">导出 JSON</button></form><form method="post" enctype="multipart/form-data" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_theme_import">';wp_nonce_field('jl_theme_import');echo '<input type="file" name="import_file" accept="application/json,.json"><textarea name="import_json" rows="5" placeholder="或粘贴 JSON"></textarea><p><button class="button">导入配置</button></p></form><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_theme_rollback">';wp_nonce_field('jl_theme_rollback');echo '<select name="snapshot">';foreach((array)$history as $index=>$snapshot)echo '<option value="'.(int)$index.'">'.esc_html(wp_date('Y-m-d H:i:s',(int)($snapshot['time']??0))).'</option>';echo '</select><p><button class="button">恢复所选快照</button></p></form></div></section>';
+    echo '<div class="jl-save-bar">'.get_submit_button('保存全部设置','primary large','submit',false).'<span>保存前自动建立快照，最多保留 10 份。</span></div></form></div>';
+    echo '<aside class="jl-preview-pane"><div class="jl-preview-toolbar"><strong>响应式实时预览</strong><div><button type="button" class="button" data-preview-size="desktop">桌面</button><button type="button" class="button" data-preview-size="tablet">平板</button><button type="button" class="button" data-preview-size="mobile">手机</button><button type="button" class="button" data-refresh-preview>刷新</button></div></div><div class="jl-preview-stage" data-preview-stage="desktop"><iframe title="主题实时预览" src="'.esc_url(add_query_arg('jl_preview','1',home_url('/'))).'" data-jl-preview-frame></iframe></div></aside></div></div>';
 }
 
 add_action('admin_post_jl_adjust_account', static function (): void {
@@ -192,17 +146,6 @@ add_action('admin_post_jl_process_after_sale', static function (): void {
     jl_admin_business_redirect('after-sales', jl_process_after_sale($after_sale_id, sanitize_key((string) ($_POST['decision'] ?? '')), sanitize_textarea_field((string) wp_unslash($_POST['admin_note'] ?? ''))));
 });
 
-add_action('admin_post_jl_run_legacy_migration', static function (): void {
-    if (!current_user_can('manage_options')) wp_die('没有权限。');
-    check_admin_referer('jl_run_legacy_migration');
-    $dry_run = empty($_POST['execute']);
-    $limit = max(1, min(2000, (int) ($_POST['limit'] ?? 500)));
-    $offset = max(0, (int) ($_POST['offset'] ?? 0));
-    $users = jl_migrate_legacy_users($limit, $offset, $dry_run);
-    $entitlements = jl_migrate_legacy_entitlements($limit, $offset, $dry_run);
-    set_transient('jl_migration_result_' . get_current_user_id(), ['users'=>$users,'entitlements'=>$entitlements,'time'=>time()], 300);
-    jl_admin_business_redirect('migration', is_wp_error($entitlements) ? $entitlements : true);
-});
 
 function jl_render_business_page(): void
 {
@@ -215,7 +158,6 @@ function jl_render_business_page(): void
         'after-sales'=>'售后服务',
         'coupons'=>'优惠券',
         'accounts'=>'账户入账',
-        'migration'=>'旧数据迁移',
     ];
     if (!isset($tabs[$tab])) $tab = 'orders';
     if (!empty($_GET['error'])) echo '<div class="notice notice-error"><p>' . esc_html((string) $_GET['error']) . '</p></div>';
@@ -227,16 +169,7 @@ function jl_render_business_page(): void
     }
     echo '</nav>';
 
-    if ($tab === 'migration') {
-        $report = jl_legacy_migration_report();
-        $last = get_transient('jl_migration_result_' . get_current_user_id());
-        echo '<h2>旧子比数据迁移</h2><p>迁移器只处理字段含义可以确认的数据。默认是预演，不会写数据库；勾选“正式执行”后才写入。</p>';
-        echo '<table class="widefat striped"><tbody><tr><th>旧设置顶级键</th><td>'.(int)$report['zibll_options_keys'].'</td></tr><tr><th>旧订单表</th><td>'.($report['legacy_order_table']?'已发现':'未发现').'</td></tr><tr><th>可识别已支付记录</th><td>'.(int)$report['paid_rows_detected'].'</td></tr><tr><th>含已知用户字段的用户</th><td>'.(int)$report['users_with_known_meta'].'</td></tr><tr><th>新系统权益</th><td>'.(int)$report['native_entitlements'].'</td></tr></tbody></table>';
-        if ($last) echo '<h3>最近一次结果</h3><pre>'.esc_html(wp_json_encode($last,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)).'</pre>';
-        echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_run_legacy_migration">';
-        wp_nonce_field('jl_run_legacy_migration');
-        echo '<table class="form-table"><tr><th>每批数量</th><td><input type="number" min="1" max="2000" name="limit" value="500"></td></tr><tr><th>偏移量</th><td><input type="number" min="0" name="offset" value="0"></td></tr><tr><th>模式</th><td><label><input type="checkbox" name="execute" value="1"> 正式执行（不勾选即预演）</label></td></tr></table><button class="button button-primary">运行迁移批次</button></form>';
-    } elseif ($tab === 'accounts') {
+    if ($tab === 'accounts') {
         echo '<h2>人工入账</h2><p>所有入账都写入带幂等键的资产流水。人工扣款不在这里执行，以免绕过订单和退款状态机。</p><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="jl_adjust_account"><input type="hidden" name="request_key" value="' . esc_attr(jl_random_token(16)) . '">';
         wp_nonce_field('jl_adjust_account');
         echo '<table class="form-table"><tr><th>用户 ID</th><td><input type="number" min="1" name="user_id" required></td></tr><tr><th>资产</th><td><select name="asset"><option value="balance">余额（元）</option><option value="points">积分</option><option value="experience">经验</option></select></td></tr><tr><th>入账数量</th><td><input type="number" min="0" step="0.01" name="amount" required></td></tr><tr><th>说明</th><td><input class="regular-text" name="note" value="管理员入账"></td></tr></table><button class="button button-primary">确认入账</button></form>';

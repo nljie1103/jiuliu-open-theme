@@ -1,289 +1,561 @@
 <?php
-/**
- * Typed theme settings schema and rendering helpers.
- *
- * The schema is intentionally independent. Legacy zibll_options values are
- * read as fallbacks where the public setting meaning is known.
- */
-
+/** Native appearance settings schema for clean installations. */
 defined('ABSPATH') || exit;
 
-function jl_settings_schema(): array
+function jl_appearance_settings_schema(): array
 {
     $schema = [
-        'general' => [
-            'title' => '全局',
-            'fields' => [
-                'site_layout' => ['label'=>'网站布局','type'=>'select','default'=>'wide','options'=>['wide'=>'通栏','boxed'=>'盒状']],
-                'max_width' => ['label'=>'内容最大宽度','type'=>'number','default'=>1180,'min'=>900,'max'=>1800,'step'=>10,'unit'=>'px'],
-                'accent_color' => ['label'=>'主题色','type'=>'color','default'=>'#2563eb','preview'=>true],
-                'accent_color_2' => ['label'=>'辅助主题色','type'=>'color','default'=>'#7c3aed','preview'=>true],
-                'body_bg' => ['label'=>'浅色背景','type'=>'color','default'=>'#f5f7fb','preview'=>true],
-                'card_bg' => ['label'=>'浅色卡片','type'=>'color','default'=>'#ffffff','preview'=>true],
-                'text_color' => ['label'=>'浅色文字','type'=>'color','default'=>'#18202b','preview'=>true],
-                'border_color' => ['label'=>'浅色边框','type'=>'color','default'=>'#e5e7eb','preview'=>true],
-                'card_radius' => ['label'=>'卡片圆角','type'=>'number','default'=>18,'min'=>0,'max'=>48,'step'=>1,'unit'=>'px','preview'=>true],
-                'base_font_size' => ['label'=>'基础字号','type'=>'number','default'=>16,'min'=>13,'max'=>22,'step'=>1,'unit'=>'px','preview'=>true],
-                'dark_default' => ['label'=>'默认深色模式','type'=>'checkbox','default'=>false],
-                'dark_toggle' => ['label'=>'显示深色切换按钮','type'=>'checkbox','default'=>true],
-                'back_to_top' => ['label'=>'显示返回顶部','type'=>'checkbox','default'=>true],
-            ],
-        ],
-        'header' => [
-            'title' => '页眉与导航',
-            'fields' => [
-                'header_layout' => ['label'=>'页眉布局','type'=>'select','default'=>'classic','options'=>['classic'=>'Logo 左 / 菜单中 / 用户右','centered'=>'Logo 居中','compact'=>'紧凑']],
-                'nav_fixed' => ['label'=>'固定导航','type'=>'checkbox','default'=>true,'legacy'=>'nav_fixed'],
-                'header_height' => ['label'=>'页眉高度','type'=>'number','default'=>70,'min'=>52,'max'=>120,'unit'=>'px','preview'=>true],
-                'logo_width' => ['label'=>'Logo 最大宽度','type'=>'number','default'=>190,'min'=>80,'max'=>420,'unit'=>'px','preview'=>true],
-                'header_search' => ['label'=>'显示搜索按钮','type'=>'checkbox','default'=>true],
-                'header_cart' => ['label'=>'显示购物车','type'=>'checkbox','default'=>true],
-                'header_messages' => ['label'=>'显示消息入口','type'=>'checkbox','default'=>true],
-                'header_user' => ['label'=>'显示用户入口','type'=>'checkbox','default'=>true],
-                'mobile_bottom_nav' => ['label'=>'手机底部导航','type'=>'checkbox','default'=>true],
-            ],
-        ],
-        'content' => [
-            'title' => '内容与卡片',
-            'fields' => [
-                'archive_layout' => ['label'=>'归档布局','type'=>'select','default'=>'grid','options'=>['grid'=>'网格','list'=>'列表','compact'=>'紧凑列表','minimal'=>'极简']],
-                'archive_columns' => ['label'=>'桌面端列数','type'=>'select','default'=>'2','options'=>['1'=>'1 列','2'=>'2 列','3'=>'3 列','4'=>'4 列'],'depends'=>['archive_layout'=>'grid']],
-                'tablet_columns' => ['label'=>'平板端列数','type'=>'select','default'=>'2','options'=>['1'=>'1 列','2'=>'2 列','3'=>'3 列'],'depends'=>['archive_layout'=>'grid']],
-                'card_show_excerpt' => ['label'=>'显示摘要','type'=>'checkbox','default'=>true],
-                'card_excerpt_length' => ['label'=>'摘要长度','type'=>'number','default'=>90,'min'=>20,'max'=>300,'depends'=>['card_show_excerpt'=>true]],
-                'card_show_author' => ['label'=>'显示作者','type'=>'checkbox','default'=>true],
-                'card_show_date' => ['label'=>'显示日期','type'=>'checkbox','default'=>true],
-                'card_show_category' => ['label'=>'显示分类','type'=>'checkbox','default'=>true],
-                'card_show_reading_time' => ['label'=>'显示阅读时长','type'=>'checkbox','default'=>true],
-                'thumbnail_ratio' => ['label'=>'缩略图比例','type'=>'select','default'=>'16/10','options'=>['16/9'=>'16:9','16/10'=>'16:10','4/3'=>'4:3','1/1'=>'1:1'],'preview'=>true],
-                'single_sidebar' => ['label'=>'文章页侧边栏','type'=>'checkbox','default'=>true],
-                'single_show_author_box' => ['label'=>'文章底部作者卡片','type'=>'checkbox','default'=>true],
-                'single_related_posts' => ['label'=>'相关文章数量','type'=>'number','default'=>6,'min'=>0,'max'=>18],
-            ],
-        ],
-        'sidebar' => [
-            'title' => '侧边栏',
-            'fields' => [
-                'sidebar_enabled' => ['label'=>'启用侧边栏','type'=>'checkbox','default'=>true],
-                'sidebar_position' => ['label'=>'侧边栏位置','type'=>'select','default'=>'right','options'=>['right'=>'右侧','left'=>'左侧'],'depends'=>['sidebar_enabled'=>true]],
-                'sidebar_width' => ['label'=>'侧边栏宽度','type'=>'number','default'=>320,'min'=>240,'max'=>480,'unit'=>'px','depends'=>['sidebar_enabled'=>true],'preview'=>true],
-                'sidebar_home' => ['label'=>'首页显示','type'=>'checkbox','default'=>true,'depends'=>['sidebar_enabled'=>true]],
-                'sidebar_archive' => ['label'=>'归档显示','type'=>'checkbox','default'=>true,'depends'=>['sidebar_enabled'=>true]],
-                'sidebar_search' => ['label'=>'搜索页显示','type'=>'checkbox','default'=>true,'depends'=>['sidebar_enabled'=>true]],
-                'sidebar_sticky' => ['label'=>'侧边栏吸顶','type'=>'checkbox','default'=>true,'depends'=>['sidebar_enabled'=>true]],
-            ],
-        ],
-        'footer' => [
-            'title' => '页脚',
-            'fields' => [
-                'footer_layout' => ['label'=>'页脚布局','type'=>'select','default'=>'columns','options'=>['columns'=>'多栏','centered'=>'居中','minimal'=>'极简']],
-                'footer_text' => ['label'=>'页脚说明','type'=>'textarea','default'=>'','legacy'=>'footer_text'],
-                'footer_copyright' => ['label'=>'版权文字','type'=>'text','default'=>''],
-                'footer_icp' => ['label'=>'备案号','type'=>'text','default'=>''],
-                'footer_icp_url' => ['label'=>'备案链接','type'=>'url','default'=>'https://beian.miit.gov.cn/','depends'=>['footer_icp'=>'*']],
-            ],
-        ],
-        'user' => [
-            'title' => '用户与会员',
-            'fields' => [
-                'annual_membership_price' => ['label'=>'年费会员价格','type'=>'number','default'=>99,'min'=>0,'max'=>999999,'step'=>0.01,'unit'=>'元'],
-                'permanent_membership_price' => ['label'=>'永久会员价格','type'=>'number','default'=>299,'min'=>0,'max'=>999999,'step'=>0.01,'unit'=>'元'],
-                'signin_points' => ['label'=>'签到积分','type'=>'number','default'=>10,'min'=>0,'max'=>100000],
-                'signin_experience' => ['label'=>'签到经验','type'=>'number','default'=>5,'min'=>0,'max'=>100000],
-                'profile_cover' => ['label'=>'个人主页封面','type'=>'checkbox','default'=>true],
-                'private_messages' => ['label'=>'启用私信','type'=>'checkbox','default'=>true],
-                'social_follow' => ['label'=>'启用关注关系','type'=>'checkbox','default'=>true],
-            ],
-        ],
-        'forum' => [
-            'title' => '论坛',
-            'fields' => [
-                'forum_enabled' => ['label'=>'启用论坛','type'=>'checkbox','default'=>true],
-                'forum_require_moderation' => ['label'=>'普通用户发帖先审核','type'=>'checkbox','default'=>true,'depends'=>['forum_enabled'=>true]],
-                'forum_allow_poll' => ['label'=>'允许投票','type'=>'checkbox','default'=>true,'depends'=>['forum_enabled'=>true]],
-                'forum_allow_bounty' => ['label'=>'允许悬赏','type'=>'checkbox','default'=>true,'depends'=>['forum_enabled'=>true]],
-                'forum_allow_paid' => ['label'=>'允许付费帖子','type'=>'checkbox','default'=>true,'depends'=>['forum_enabled'=>true]],
-                'forum_moderator_apply' => ['label'=>'允许申请版主','type'=>'checkbox','default'=>true,'depends'=>['forum_enabled'=>true]],
-            ],
-        ],
-        'shop' => [
-            'title' => '商城',
-            'fields' => [
-                'shop_enabled' => ['label'=>'启用商城','type'=>'checkbox','default'=>true],
-                'shop_coupons' => ['label'=>'启用优惠券','type'=>'checkbox','default'=>true,'depends'=>['shop_enabled'=>true]],
-                'shop_shipping' => ['label'=>'启用物流','type'=>'checkbox','default'=>true,'depends'=>['shop_enabled'=>true]],
-                'shop_after_sale' => ['label'=>'启用售后','type'=>'checkbox','default'=>true,'depends'=>['shop_enabled'=>true]],
-                'refund_window_days' => ['label'=>'退款申请期限','type'=>'number','default'=>7,'min'=>0,'max'=>365,'unit'=>'天','depends'=>['shop_after_sale'=>true]],
-                'order_expiry_minutes' => ['label'=>'待支付有效期','type'=>'number','default'=>30,'min'=>5,'max'=>1440,'unit'=>'分钟'],
-            ],
-        ],
-        'payment' => [
-            'title' => '支付与下载',
-            'fields' => [
-                'pay_balance' => ['label'=>'余额支付','type'=>'checkbox','default'=>true],
-                'pay_points' => ['label'=>'积分支付','type'=>'checkbox','default'=>true],
-                'pay_alipay' => ['label'=>'支付宝官方','type'=>'checkbox','default'=>false],
-                'pay_wechat' => ['label'=>'微信支付官方','type'=>'checkbox','default'=>false],
-                'pay_paypal' => ['label'=>'PayPal','type'=>'checkbox','default'=>false],
-                'custom_gateway_secret' => ['label'=>'自建网关 HMAC 密钥','type'=>'password','default'=>''],
-                'download_token_ttl' => ['label'=>'下载令牌有效期','type'=>'number','default'=>600,'min'=>60,'max'=>3600,'unit'=>'秒'],
-                'download_limit_5min' => ['label'=>'5 分钟下载上限','type'=>'number','default'=>10,'min'=>1,'max'=>100,'unit'=>'次'],
-            ],
-        ],
-        'advanced' => [
-            'title' => '高级',
-            'fields' => [
-                'custom_css' => ['label'=>'自定义 CSS','type'=>'code','default'=>''],
-                'header_code' => ['label'=>'页头代码','type'=>'code','default'=>''],
-                'footer_code' => ['label'=>'页脚代码','type'=>'code','default'=>''],
-                'debug_contracts' => ['label'=>'记录兼容接口调用','type'=>'checkbox','default'=>false],
-            ],
-        ],
+        'general' => ['title'=>'全局与站点','fields'=>[
+            'site_layout' => ['label'=>'网站布局','type'=>'select','default'=>'wide','options'=>['wide'=>'通栏','boxed'=>'盒状','fluid'=>'流体']],
+            'max_width' => ['label'=>'内容最大宽度','type'=>'number','default'=>1200,'min'=>900,'max'=>1920,'step'=>10,'unit'=>'px','css_var'=>'--jl-max-width'],
+            'content_narrow_width' => ['label'=>'窄内容宽度','type'=>'number','default'=>820,'min'=>600,'max'=>1200,'step'=>10,'unit'=>'px','css_var'=>'--jl-narrow-width'],
+            'page_gutter' => ['label'=>'页面左右留白','type'=>'number','default'=>24,'min'=>8,'max'=>80,'unit'=>'px','css_var'=>'--jl-page-gutter'],
+            'section_gap' => ['label'=>'模块垂直间距','type'=>'number','default'=>32,'min'=>0,'max'=>120,'unit'=>'px','css_var'=>'--jl-section-gap'],
+            'site_background_image' => ['label'=>'全局背景图','type'=>'media','default'=>''],
+            'site_preloader' => ['label'=>'启用页面加载动画','type'=>'checkbox','default'=>false],
+            'back_to_top' => ['label'=>'显示返回顶部','type'=>'checkbox','default'=>true],
+            'smooth_scroll' => ['label'=>'平滑滚动','type'=>'checkbox','default'=>true],
+            'lazy_images' => ['label'=>'图片延迟加载','type'=>'checkbox','default'=>true],
+            'site_notice_enabled' => ['label'=>'启用全站通知','type'=>'checkbox','default'=>false],
+            'site_notice_text' => ['label'=>'全站通知内容','type'=>'textarea','default'=>''],
+            'site_notice_link' => ['label'=>'全站通知链接','type'=>'url','default'=>''],
+            'general_enabled' => ['label'=>'启用全局与站点','type'=>'checkbox','default'=>true],
+            'general_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'general_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'general_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'general_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-general-bg'],
+            'general_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-general-text'],
+        ]],
+        'branding' => ['title'=>'品牌与标识','fields'=>[
+            'site_logo' => ['label'=>'主 Logo','type'=>'media','default'=>''],
+            'site_logo_dark' => ['label'=>'深色 Logo','type'=>'media','default'=>''],
+            'site_logo_mobile' => ['label'=>'手机 Logo','type'=>'media','default'=>''],
+            'site_icon_url' => ['label'=>'站点图标','type'=>'media','default'=>''],
+            'logo_width' => ['label'=>'Logo 宽度','type'=>'number','default'=>180,'min'=>60,'max'=>500,'unit'=>'px','css_var'=>'--jl-logo-width'],
+            'logo_width_mobile' => ['label'=>'手机 Logo 宽度','type'=>'number','default'=>128,'min'=>48,'max'=>300,'unit'=>'px','css_var'=>'--jl-logo-mobile-width'],
+            'brand_text_enabled' => ['label'=>'显示站点名','type'=>'checkbox','default'=>false],
+            'brand_tagline_enabled' => ['label'=>'显示副标题','type'=>'checkbox','default'=>false],
+            'default_avatar' => ['label'=>'默认头像','type'=>'media','default'=>''],
+            'default_cover' => ['label'=>'默认用户封面','type'=>'media','default'=>''],
+            'default_post_thumbnail' => ['label'=>'默认文章图','type'=>'media','default'=>''],
+            'default_product_thumbnail' => ['label'=>'默认商品图','type'=>'media','default'=>''],
+            'watermark_image' => ['label'=>'图片水印','type'=>'media','default'=>''],
+            'branding_enabled' => ['label'=>'启用品牌与标识','type'=>'checkbox','default'=>true],
+            'branding_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'branding_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'branding_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'branding_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-branding-bg'],
+            'branding_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-branding-text'],
+        ]],
+        'colors' => ['title'=>'全局色彩','fields'=>[
+            'accent_color' => ['label'=>'主题色','type'=>'color','default'=>'#2563eb','css_var'=>'--jl-accent'],
+            'accent_color_2' => ['label'=>'辅助主题色','type'=>'color','default'=>'#7c3aed','css_var'=>'--jl-accent-2'],
+            'accent_hover' => ['label'=>'主题悬停色','type'=>'color','default'=>'#1d4ed8','css_var'=>'--jl-accent-hover'],
+            'success_color' => ['label'=>'成功色','type'=>'color','default'=>'#16a34a','css_var'=>'--jl-success'],
+            'warning_color' => ['label'=>'警告色','type'=>'color','default'=>'#d97706','css_var'=>'--jl-warning'],
+            'danger_color' => ['label'=>'危险色','type'=>'color','default'=>'#dc2626','css_var'=>'--jl-danger'],
+            'body_bg' => ['label'=>'页面背景','type'=>'color','default'=>'#f5f7fb','css_var'=>'--jl-bg'],
+            'card_bg' => ['label'=>'卡片背景','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-card'],
+            'text_color' => ['label'=>'主要文字','type'=>'color','default'=>'#18202b','css_var'=>'--jl-text'],
+            'muted_color' => ['label'=>'次要文字','type'=>'color','default'=>'#6b7280','css_var'=>'--jl-muted'],
+            'heading_color' => ['label'=>'标题文字','type'=>'color','default'=>'#111827','css_var'=>'--jl-heading'],
+            'link_color' => ['label'=>'链接颜色','type'=>'color','default'=>'#2563eb','css_var'=>'--jl-link'],
+            'border_color' => ['label'=>'边框颜色','type'=>'color','default'=>'#e5e7eb','css_var'=>'--jl-line'],
+            'colors_enabled' => ['label'=>'启用全局色彩','type'=>'checkbox','default'=>true],
+            'colors_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'colors_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'colors_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'colors_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-colors-bg'],
+            'colors_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-colors-text'],
+        ]],
+        'typography' => ['title'=>'字体排版','fields'=>[
+            'font_family_body' => ['label'=>'正文字体','type'=>'select','default'=>'system','options'=>['system'=>'系统字体','serif'=>'衬线字体','mono'=>'等宽字体','custom'=>'自定义']],
+            'font_family_heading' => ['label'=>'标题字体','type'=>'select','default'=>'system','options'=>['system'=>'系统字体','serif'=>'衬线字体','mono'=>'等宽字体','custom'=>'自定义']],
+            'custom_font_body' => ['label'=>'自定义正文字体','type'=>'text','default'=>''],
+            'custom_font_heading' => ['label'=>'自定义标题字体','type'=>'text','default'=>''],
+            'custom_font_url' => ['label'=>'字体 CSS 地址','type'=>'url','default'=>''],
+            'base_font_size' => ['label'=>'基础字号','type'=>'number','default'=>16,'min'=>12,'max'=>24,'unit'=>'px','css_var'=>'--jl-base-font'],
+            'body_line_height' => ['label'=>'正文行高','type'=>'number','default'=>1.75,'min'=>1.2,'max'=>2.5,'step'=>0.05,'css_var'=>'--jl-body-line'],
+            'heading_weight' => ['label'=>'标题字重','type'=>'select','default'=>'700','options'=>['500'=>'中等','600'=>'半粗','700'=>'粗体','800'=>'特粗','900'=>'黑体']],
+            'h1_size' => ['label'=>'H1 字号','type'=>'number','default'=>40,'min'=>24,'max'=>72,'unit'=>'px','css_var'=>'--jl-h1'],
+            'h2_size' => ['label'=>'H2 字号','type'=>'number','default'=>32,'min'=>20,'max'=>60,'unit'=>'px','css_var'=>'--jl-h2'],
+            'paragraph_spacing' => ['label'=>'段落间距','type'=>'number','default'=>18,'min'=>0,'max'=>48,'unit'=>'px','css_var'=>'--jl-paragraph-gap'],
+            'content_max_line' => ['label'=>'正文最大行宽','type'=>'number','default'=>76,'min'=>40,'max'=>110,'unit'=>'ch','css_var'=>'--jl-content-line'],
+            'font_smoothing' => ['label'=>'字体平滑','type'=>'checkbox','default'=>true],
+            'typography_enabled' => ['label'=>'启用字体排版','type'=>'checkbox','default'=>true],
+            'typography_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'typography_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'typography_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'typography_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-typography-bg'],
+            'typography_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-typography-text'],
+        ]],
+        'layout' => ['title'=>'容器与布局','fields'=>[
+            'layout_content_style' => ['label'=>'内容容器样式','type'=>'select','default'=>'cards','options'=>['cards'=>'卡片','flat'=>'扁平','transparent'=>'透明']],
+            'layout_sidebar_gap' => ['label'=>'主栏侧栏间距','type'=>'number','default'=>28,'min'=>0,'max'=>80,'unit'=>'px','css_var'=>'--jl-layout-gap'],
+            'layout_content_padding' => ['label'=>'内容内边距','type'=>'number','default'=>28,'min'=>0,'max'=>80,'unit'=>'px','css_var'=>'--jl-content-padding'],
+            'layout_archive_sidebar' => ['label'=>'归档侧边栏','type'=>'checkbox','default'=>true],
+            'layout_search_sidebar' => ['label'=>'搜索侧边栏','type'=>'checkbox','default'=>true],
+            'layout_single_sidebar' => ['label'=>'文章侧边栏','type'=>'checkbox','default'=>true],
+            'layout_page_sidebar' => ['label'=>'页面侧边栏','type'=>'checkbox','default'=>false],
+            'layout_shop_sidebar' => ['label'=>'商城侧边栏','type'=>'checkbox','default'=>false],
+            'layout_forum_sidebar' => ['label'=>'社区侧边栏','type'=>'checkbox','default'=>true],
+            'layout_breadcrumb' => ['label'=>'显示面包屑','type'=>'checkbox','default'=>true],
+            'layout_enabled' => ['label'=>'启用容器与布局','type'=>'checkbox','default'=>true],
+            'layout_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'layout_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'layout_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'layout_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-layout-bg'],
+            'layout_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-layout-text'],
+            'layout_muted' => ['label'=>'次要文字颜色','type'=>'color','default'=>'#64748b','css_var'=>'--jl-layout-muted'],
+            'layout_border' => ['label'=>'边框颜色','type'=>'color','default'=>'#e5e7eb','css_var'=>'--jl-layout-border'],
+        ]],
+        'topbar' => ['title'=>'顶部公告栏','fields'=>[
+            'topbar_enabled' => ['label'=>'启用顶部栏','type'=>'checkbox','default'=>false],
+            'topbar_text' => ['label'=>'顶部栏文字','type'=>'textarea','default'=>'欢迎访问本站'],
+            'topbar_link' => ['label'=>'链接','type'=>'url','default'=>''],
+            'topbar_link_text' => ['label'=>'链接文字','type'=>'text','default'=>'了解更多'],
+            'topbar_closeable' => ['label'=>'允许关闭','type'=>'checkbox','default'=>true],
+            'topbar_position' => ['label'=>'位置','type'=>'select','default'=>'above','options'=>['above'=>'导航上方','below'=>'导航下方']],
+            'topbar_bg' => ['label'=>'背景色','type'=>'color','default'=>'#111827','css_var'=>'--jl-topbar-bg'],
+            'topbar_text_color' => ['label'=>'文字色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-topbar-text'],
+            'topbar_height' => ['label'=>'高度','type'=>'number','default'=>38,'min'=>24,'max'=>80,'unit'=>'px','css_var'=>'--jl-topbar-height'],
+            'topbar_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'topbar_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'topbar_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'topbar_muted' => ['label'=>'次要文字颜色','type'=>'color','default'=>'#64748b','css_var'=>'--jl-topbar-muted'],
+            'topbar_border' => ['label'=>'边框颜色','type'=>'color','default'=>'#e5e7eb','css_var'=>'--jl-topbar-border'],
+            'topbar_radius' => ['label'=>'圆角','type'=>'number','default'=>16,'min'=>0,'max'=>60,'step'=>1,'unit'=>'px','css_var'=>'--jl-topbar-radius'],
+            'topbar_padding_x' => ['label'=>'水平内边距','type'=>'number','default'=>20,'min'=>0,'max'=>100,'step'=>1,'unit'=>'px','css_var'=>'--jl-topbar-px'],
+            'topbar_padding_y' => ['label'=>'垂直内边距','type'=>'number','default'=>20,'min'=>0,'max'=>100,'step'=>1,'unit'=>'px','css_var'=>'--jl-topbar-py'],
+            'topbar_margin_top' => ['label'=>'顶部外边距','type'=>'number','default'=>0,'min'=>0,'max'=>160,'step'=>1,'unit'=>'px','css_var'=>'--jl-topbar-mt'],
+        ]],
+        'header' => ['title'=>'页眉结构','fields'=>[
+            'header_layout' => ['label'=>'页眉布局','type'=>'select','default'=>'classic','options'=>['classic'=>'经典','centered'=>'居中','split'=>'左右分栏','transparent'=>'透明叠加','minimal'=>'极简']],
+            'nav_fixed' => ['label'=>'固定导航','type'=>'checkbox','default'=>true],
+            'header_hide_on_scroll' => ['label'=>'向下滚动隐藏','type'=>'checkbox','default'=>false],
+            'header_height' => ['label'=>'桌面高度','type'=>'number','default'=>72,'min'=>48,'max'=>140,'unit'=>'px','css_var'=>'--jl-header-height'],
+            'header_height_mobile' => ['label'=>'手机高度','type'=>'number','default'=>58,'min'=>44,'max'=>90,'unit'=>'px','css_var'=>'--jl-header-mobile-height'],
+            'header_bg' => ['label'=>'背景色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-header-bg'],
+            'header_text' => ['label'=>'文字色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-header-text'],
+            'header_blur' => ['label'=>'背景模糊','type'=>'number','default'=>14,'min'=>0,'max'=>40,'unit'=>'px','css_var'=>'--jl-header-blur'],
+            'header_search' => ['label'=>'显示搜索','type'=>'checkbox','default'=>true],
+            'header_cart' => ['label'=>'显示购物车','type'=>'checkbox','default'=>true],
+            'header_messages' => ['label'=>'显示消息','type'=>'checkbox','default'=>true],
+            'header_user' => ['label'=>'显示用户入口','type'=>'checkbox','default'=>true],
+            'header_cta_enabled' => ['label'=>'显示主按钮','type'=>'checkbox','default'=>false],
+            'header_cta_text' => ['label'=>'主按钮文字','type'=>'text','default'=>'发布内容'],
+            'header_enabled' => ['label'=>'启用页眉结构','type'=>'checkbox','default'=>true],
+            'header_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'header_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'header_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+        ]],
+        'navigation' => ['title'=>'导航菜单','fields'=>[
+            'nav_align' => ['label'=>'菜单对齐','type'=>'select','default'=>'center','options'=>['left'=>'左','center'=>'中','right'=>'右']],
+            'nav_font_size' => ['label'=>'菜单字号','type'=>'number','default'=>15,'min'=>11,'max'=>22,'unit'=>'px','css_var'=>'--jl-nav-font'],
+            'nav_item_gap' => ['label'=>'菜单间距','type'=>'number','default'=>22,'min'=>4,'max'=>60,'unit'=>'px','css_var'=>'--jl-nav-gap'],
+            'nav_hover_style' => ['label'=>'悬停样式','type'=>'select','default'=>'underline','options'=>['underline'=>'下划线','pill'=>'胶囊','color'=>'变色','background'=>'背景块']],
+            'nav_dropdown_width' => ['label'=>'下拉宽度','type'=>'number','default'=>220,'min'=>160,'max'=>600,'unit'=>'px','css_var'=>'--jl-dropdown-width'],
+            'nav_dropdown_animation' => ['label'=>'下拉动画','type'=>'select','default'=>'fade','options'=>['none'=>'无','fade'=>'淡入','slide'=>'下滑','scale'=>'缩放']],
+            'nav_megamenu_enabled' => ['label'=>'启用多栏目菜单','type'=>'checkbox','default'=>true],
+            'nav_menu_icons' => ['label'=>'显示菜单图标','type'=>'checkbox','default'=>true],
+            'nav_menu_badges' => ['label'=>'显示菜单徽章','type'=>'checkbox','default'=>true],
+            'nav_mobile_style' => ['label'=>'手机菜单样式','type'=>'select','default'=>'drawer','options'=>['drawer'=>'抽屉','fullscreen'=>'全屏','dropdown'=>'下拉']],
+            'nav_overflow_more' => ['label'=>'菜单过多自动折叠','type'=>'checkbox','default'=>true],
+            'navigation_enabled' => ['label'=>'启用导航菜单','type'=>'checkbox','default'=>true],
+            'navigation_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'navigation_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'navigation_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'navigation_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-navigation-bg'],
+            'navigation_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-navigation-text'],
+            'navigation_muted' => ['label'=>'次要文字颜色','type'=>'color','default'=>'#64748b','css_var'=>'--jl-navigation-muted'],
+        ]],
+        'search' => ['title'=>'搜索体验','fields'=>[
+            'search_style' => ['label'=>'搜索样式','type'=>'select','default'=>'overlay','options'=>['overlay'=>'全屏遮罩','dropdown'=>'下拉','inline'=>'内嵌','page'=>'独立页面']],
+            'search_placeholder' => ['label'=>'提示文字','type'=>'text','default'=>'搜索文章、商品或帖子'],
+            'search_default_type' => ['label'=>'默认类型','type'=>'select','default'=>'post','options'=>['post'=>'文章','forum_post'=>'社区','shop_product'=>'商品','all'=>'全部']],
+            'search_category_filter' => ['label'=>'分类筛选','type'=>'checkbox','default'=>true],
+            'search_history' => ['label'=>'搜索历史','type'=>'checkbox','default'=>true],
+            'search_hot_keywords' => ['label'=>'热门关键词','type'=>'checkbox','default'=>true],
+            'search_suggestions' => ['label'=>'输入建议','type'=>'checkbox','default'=>true],
+            'search_only_title' => ['label'=>'默认仅匹配标题','type'=>'checkbox','default'=>false],
+            'search_show_count' => ['label'=>'显示结果数量','type'=>'checkbox','default'=>true],
+            'search_highlight' => ['label'=>'高亮关键词','type'=>'checkbox','default'=>true],
+            'search_bg' => ['label'=>'搜索层背景','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-search-bg'],
+            'search_radius' => ['label'=>'搜索框圆角','type'=>'number','default'=>18,'min'=>0,'max'=>60,'unit'=>'px','css_var'=>'--jl-search-radius'],
+            'search_enabled' => ['label'=>'启用搜索体验','type'=>'checkbox','default'=>true],
+            'search_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'search_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'search_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'search_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-search-text'],
+            'search_muted' => ['label'=>'次要文字颜色','type'=>'color','default'=>'#64748b','css_var'=>'--jl-search-muted'],
+        ]],
+        'hero' => ['title'=>'主视觉与幻灯片','fields'=>[
+            'hero_enabled' => ['label'=>'启用主视觉','type'=>'checkbox','default'=>true],
+            'hero_style' => ['label'=>'样式','type'=>'select','default'=>'slider','options'=>['slider'=>'幻灯片','single'=>'单图','split'=>'图文分栏','video'=>'视频背景']],
+            'hero_height' => ['label'=>'桌面高度','type'=>'number','default'=>520,'min'=>240,'max'=>900,'unit'=>'px','css_var'=>'--jl-hero-height'],
+            'hero_height_mobile' => ['label'=>'手机高度','type'=>'number','default'=>380,'min'=>200,'max'=>700,'unit'=>'px','css_var'=>'--jl-hero-mobile-height'],
+            'hero_image_1' => ['label'=>'图片一','type'=>'media','default'=>''],
+            'hero_image_2' => ['label'=>'图片二','type'=>'media','default'=>''],
+            'hero_image_3' => ['label'=>'图片三','type'=>'media','default'=>''],
+            'hero_title' => ['label'=>'主标题','type'=>'text','default'=>'发现值得阅读与分享的内容'],
+            'hero_subtitle' => ['label'=>'副标题','type'=>'textarea','default'=>'汇集文章、社区讨论和精选商品。'],
+            'hero_button_text' => ['label'=>'主按钮文字','type'=>'text','default'=>'开始浏览'],
+            'hero_button_url' => ['label'=>'主按钮链接','type'=>'url','default'=>''],
+            'hero_text_align' => ['label'=>'文字对齐','type'=>'select','default'=>'left','options'=>['left'=>'左','center'=>'中','right'=>'右']],
+            'hero_autoplay' => ['label'=>'自动播放','type'=>'checkbox','default'=>true],
+            'hero_interval' => ['label'=>'切换间隔','type'=>'number','default'=>6,'min'=>2,'max'=>30,'unit'=>'秒'],
+            'hero_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'hero_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'hero_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'hero_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-hero-bg'],
+        ]],
+        'archive' => ['title'=>'归档与列表页','fields'=>[
+            'archive_layout' => ['label'=>'默认布局','type'=>'select','default'=>'grid','options'=>['grid'=>'网格','list'=>'列表','compact'=>'紧凑','minimal'=>'极简','masonry'=>'瀑布流']],
+            'archive_columns' => ['label'=>'桌面列数','type'=>'select','default'=>'3','options'=>['1'=>'1','2'=>'2','3'=>'3','4'=>'4','5'=>'5']],
+            'tablet_columns' => ['label'=>'平板列数','type'=>'select','default'=>'2','options'=>['1'=>'1','2'=>'2','3'=>'3']],
+            'mobile_columns' => ['label'=>'手机列数','type'=>'select','default'=>'1','options'=>['1'=>'1','2'=>'2']],
+            'archive_title_style' => ['label'=>'标题样式','type'=>'select','default'=>'simple','options'=>['simple'=>'简洁','banner'=>'横幅','cover'=>'封面','center'=>'居中']],
+            'archive_show_description' => ['label'=>'显示说明','type'=>'checkbox','default'=>true],
+            'archive_show_count' => ['label'=>'显示数量','type'=>'checkbox','default'=>true],
+            'archive_filter_menu' => ['label'=>'显示筛选','type'=>'checkbox','default'=>true],
+            'archive_sort_menu' => ['label'=>'显示排序','type'=>'checkbox','default'=>true],
+            'archive_pagination' => ['label'=>'翻页方式','type'=>'select','default'=>'numbers','options'=>['numbers'=>'数字','loadmore'=>'加载更多','infinite'=>'无限滚动']],
+            'archive_empty_text' => ['label'=>'空列表提示','type'=>'text','default'=>'这里暂时没有内容'],
+            'archive_header_height' => ['label'=>'标题区高度','type'=>'number','default'=>180,'min'=>80,'max'=>480,'unit'=>'px','css_var'=>'--jl-archive-header-height'],
+            'archive_enabled' => ['label'=>'启用归档与列表页','type'=>'checkbox','default'=>true],
+            'archive_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'archive_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'archive_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'archive_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-archive-bg'],
+            'archive_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-archive-text'],
+        ]],
+        'post_card' => ['title'=>'文章卡片','fields'=>[
+            'card_style' => ['label'=>'卡片风格','type'=>'select','default'=>'elevated','options'=>['elevated'=>'悬浮','bordered'=>'边框','flat'=>'扁平','glass'=>'玻璃']],
+            'card_radius' => ['label'=>'圆角','type'=>'number','default'=>18,'min'=>0,'max'=>60,'unit'=>'px','css_var'=>'--jl-card-radius'],
+            'card_padding' => ['label'=>'内边距','type'=>'number','default'=>20,'min'=>0,'max'=>50,'unit'=>'px','css_var'=>'--jl-card-padding'],
+            'card_hover' => ['label'=>'悬停效果','type'=>'select','default'=>'lift','options'=>['none'=>'无','lift'=>'抬升','zoom'=>'图片放大','border'=>'边框高亮']],
+            'thumbnail_ratio' => ['label'=>'缩略图比例','type'=>'select','default'=>'16/10','options'=>['21/9'=>'21:9','16/9'=>'16:9','16/10'=>'16:10','4/3'=>'4:3','1/1'=>'1:1']],
+            'thumbnail_fit' => ['label'=>'图片填充','type'=>'select','default'=>'cover','options'=>['cover'=>'裁切','contain'=>'完整']],
+            'card_show_excerpt' => ['label'=>'显示摘要','type'=>'checkbox','default'=>true],
+            'card_excerpt_length' => ['label'=>'摘要长度','type'=>'number','default'=>90,'min'=>20,'max'=>300],
+            'card_show_author' => ['label'=>'显示作者','type'=>'checkbox','default'=>true],
+            'card_show_date' => ['label'=>'显示日期','type'=>'checkbox','default'=>true],
+            'card_show_category' => ['label'=>'显示分类','type'=>'checkbox','default'=>true],
+            'card_show_reading_time' => ['label'=>'显示阅读时长','type'=>'checkbox','default'=>true],
+            'card_show_views' => ['label'=>'显示阅读量','type'=>'checkbox','default'=>true],
+            'post_card_enabled' => ['label'=>'启用文章卡片','type'=>'checkbox','default'=>true],
+            'post_card_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'post_card_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'post_card_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'post_card_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-post_card-bg'],
+        ]],
+        'single' => ['title'=>'文章详情页','fields'=>[
+            'single_title_style' => ['label'=>'标题区样式','type'=>'select','default'=>'card','options'=>['card'=>'卡片','flat'=>'扁平','cover'=>'封面','center'=>'居中']],
+            'single_show_breadcrumb' => ['label'=>'显示面包屑','type'=>'checkbox','default'=>true],
+            'single_show_category' => ['label'=>'显示分类','type'=>'checkbox','default'=>true],
+            'single_show_author' => ['label'=>'显示作者','type'=>'checkbox','default'=>true],
+            'single_show_date' => ['label'=>'显示日期','type'=>'checkbox','default'=>true],
+            'single_show_views' => ['label'=>'显示阅读量','type'=>'checkbox','default'=>true],
+            'single_show_share' => ['label'=>'显示分享','type'=>'checkbox','default'=>true],
+            'single_show_favorite' => ['label'=>'显示收藏','type'=>'checkbox','default'=>true],
+            'single_show_toc' => ['label'=>'显示目录','type'=>'checkbox','default'=>true],
+            'single_toc_position' => ['label'=>'目录位置','type'=>'select','default'=>'sidebar','options'=>['sidebar'=>'侧栏','content'=>'正文前','floating'=>'悬浮']],
+            'single_content_width' => ['label'=>'正文宽度','type'=>'number','default'=>820,'min'=>600,'max'=>1200,'unit'=>'px','css_var'=>'--jl-single-width'],
+            'single_show_author_box' => ['label'=>'作者卡片','type'=>'checkbox','default'=>true],
+            'single_related_posts' => ['label'=>'相关文章数量','type'=>'number','default'=>6,'min'=>0,'max'=>18],
+            'single_comments' => ['label'=>'显示评论','type'=>'checkbox','default'=>true],
+            'single_enabled' => ['label'=>'启用文章详情页','type'=>'checkbox','default'=>true],
+            'single_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'single_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'single_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+        ]],
+        'pages' => ['title'=>'页面与标题区','fields'=>[
+            'page_title_style' => ['label'=>'默认标题样式','type'=>'select','default'=>'simple','options'=>['simple'=>'简洁','banner'=>'横幅','cover'=>'封面','hidden'=>'隐藏']],
+            'page_show_breadcrumb' => ['label'=>'显示面包屑','type'=>'checkbox','default'=>true],
+            'page_show_title' => ['label'=>'显示标题','type'=>'checkbox','default'=>true],
+            'page_default_sidebar' => ['label'=>'默认侧边栏','type'=>'select','default'=>'none','options'=>['none'=>'无','left'=>'左','right'=>'右']],
+            'page_default_width' => ['label'=>'默认宽度','type'=>'select','default'=>'normal','options'=>['narrow'=>'窄','normal'=>'标准','wide'=>'宽','full'=>'全宽']],
+            'page_card_style' => ['label'=>'内容卡片化','type'=>'checkbox','default'=>true],
+            'page_card_padding' => ['label'=>'内容内边距','type'=>'number','default'=>32,'min'=>0,'max'=>100,'unit'=>'px','css_var'=>'--jl-page-padding'],
+            'page_header_height' => ['label'=>'标题区高度','type'=>'number','default'=>220,'min'=>80,'max'=>600,'unit'=>'px','css_var'=>'--jl-page-header-height'],
+            'page_featured_image' => ['label'=>'显示特色图','type'=>'checkbox','default'=>false],
+            'page_comments' => ['label'=>'页面评论','type'=>'checkbox','default'=>false],
+            'page_widget_container' => ['label'=>'页面模块容器','type'=>'checkbox','default'=>true],
+            'page_frontend_edit' => ['label'=>'前台快速编辑','type'=>'checkbox','default'=>true],
+            'pages_enabled' => ['label'=>'启用页面与标题区','type'=>'checkbox','default'=>true],
+            'pages_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'pages_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'pages_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'pages_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-pages-bg'],
+            'pages_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-pages-text'],
+        ]],
+        'sidebar' => ['title'=>'侧边栏与小工具','fields'=>[
+            'sidebar_enabled' => ['label'=>'启用侧边栏','type'=>'checkbox','default'=>true],
+            'sidebar_position' => ['label'=>'默认位置','type'=>'select','default'=>'right','options'=>['right'=>'右','left'=>'左']],
+            'sidebar_width' => ['label'=>'侧栏宽度','type'=>'number','default'=>320,'min'=>240,'max'=>520,'unit'=>'px','css_var'=>'--jl-sidebar-width'],
+            'sidebar_sticky' => ['label'=>'吸顶','type'=>'checkbox','default'=>true],
+            'sidebar_sticky_offset' => ['label'=>'吸顶偏移','type'=>'number','default'=>90,'min'=>0,'max'=>240,'unit'=>'px','css_var'=>'--jl-sidebar-offset'],
+            'sidebar_home' => ['label'=>'首页显示','type'=>'checkbox','default'=>true],
+            'sidebar_archive' => ['label'=>'归档显示','type'=>'checkbox','default'=>true],
+            'sidebar_search' => ['label'=>'搜索显示','type'=>'checkbox','default'=>true],
+            'single_sidebar' => ['label'=>'文章显示','type'=>'checkbox','default'=>true],
+            'sidebar_page' => ['label'=>'页面显示','type'=>'checkbox','default'=>false],
+            'sidebar_forum' => ['label'=>'社区显示','type'=>'checkbox','default'=>true],
+            'sidebar_shop' => ['label'=>'商城显示','type'=>'checkbox','default'=>false],
+            'widget_style' => ['label'=>'小工具样式','type'=>'select','default'=>'card','options'=>['card'=>'卡片','flat'=>'扁平','bordered'=>'边框','transparent'=>'透明']],
+            'sidebar_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'sidebar_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'sidebar_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'sidebar_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-sidebar-bg'],
+            'sidebar_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-sidebar-text'],
+        ]],
+        'footer' => ['title'=>'页脚与底部','fields'=>[
+            'footer_enabled' => ['label'=>'启用页脚','type'=>'checkbox','default'=>true],
+            'footer_layout' => ['label'=>'页脚布局','type'=>'select','default'=>'columns','options'=>['columns'=>'多栏','centered'=>'居中','minimal'=>'极简','mega'=>'大页脚']],
+            'footer_columns' => ['label'=>'栏数','type'=>'select','default'=>'4','options'=>['1'=>'1','2'=>'2','3'=>'3','4'=>'4']],
+            'footer_bg' => ['label'=>'背景色','type'=>'color','default'=>'#0f172a','css_var'=>'--jl-footer-bg'],
+            'footer_text_color' => ['label'=>'文字色','type'=>'color','default'=>'#cbd5e1','css_var'=>'--jl-footer-text'],
+            'footer_heading_color' => ['label'=>'标题色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-footer-heading'],
+            'footer_padding_top' => ['label'=>'顶部内边距','type'=>'number','default'=>56,'min'=>0,'max'=>160,'unit'=>'px','css_var'=>'--jl-footer-pt'],
+            'footer_padding_bottom' => ['label'=>'底部内边距','type'=>'number','default'=>24,'min'=>0,'max'=>100,'unit'=>'px','css_var'=>'--jl-footer-pb'],
+            'footer_text' => ['label'=>'站点说明','type'=>'textarea','default'=>''],
+            'footer_copyright' => ['label'=>'版权文字','type'=>'text','default'=>''],
+            'footer_icp' => ['label'=>'备案号','type'=>'text','default'=>''],
+            'footer_icp_url' => ['label'=>'备案链接','type'=>'url','default'=>'https://beian.miit.gov.cn/'],
+            'footer_menu' => ['label'=>'显示页脚菜单','type'=>'checkbox','default'=>true],
+            'footer_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'footer_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'footer_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'footer_muted' => ['label'=>'次要文字颜色','type'=>'color','default'=>'#64748b','css_var'=>'--jl-footer-muted'],
+            'footer_border' => ['label'=>'边框颜色','type'=>'color','default'=>'#e5e7eb','css_var'=>'--jl-footer-border'],
+        ]],
+        'mobile' => ['title'=>'手机和平板','fields'=>[
+            'mobile_breakpoint' => ['label'=>'手机断点','type'=>'number','default'=>782,'min'=>480,'max'=>1024,'unit'=>'px'],
+            'tablet_breakpoint' => ['label'=>'平板断点','type'=>'number','default'=>1100,'min'=>800,'max'=>1400,'unit'=>'px'],
+            'mobile_bottom_nav' => ['label'=>'手机底部导航','type'=>'checkbox','default'=>true],
+            'mobile_bottom_items' => ['label'=>'底部导航项目','type'=>'text','default'=>'首页,社区,发布,购物车,我的'],
+            'mobile_bottom_height' => ['label'=>'底部导航高度','type'=>'number','default'=>62,'min'=>48,'max'=>90,'unit'=>'px','css_var'=>'--jl-mobile-nav-height'],
+            'mobile_header_compact' => ['label'=>'紧凑页眉','type'=>'checkbox','default'=>true],
+            'mobile_card_compact' => ['label'=>'紧凑卡片','type'=>'checkbox','default'=>true],
+            'mobile_excerpt' => ['label'=>'手机显示摘要','type'=>'checkbox','default'=>false],
+            'mobile_sidebar_mode' => ['label'=>'侧栏处理','type'=>'select','default'=>'below','options'=>['below'=>'正文后','drawer'=>'抽屉','hidden'=>'隐藏']],
+            'mobile_table_scroll' => ['label'=>'表格横向滚动','type'=>'checkbox','default'=>true],
+            'mobile_safe_area' => ['label'=>'适配安全区域','type'=>'checkbox','default'=>true],
+            'mobile_reduce_motion' => ['label'=>'低性能减少动画','type'=>'checkbox','default'=>true],
+            'mobile_enabled' => ['label'=>'启用手机和平板','type'=>'checkbox','default'=>true],
+            'mobile_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'mobile_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'mobile_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'mobile_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-mobile-bg'],
+            'mobile_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-mobile-text'],
+        ]],
+        'dark' => ['title'=>'深色模式','fields'=>[
+            'dark_default' => ['label'=>'默认深色','type'=>'checkbox','default'=>false],
+            'dark_toggle' => ['label'=>'显示切换按钮','type'=>'checkbox','default'=>true],
+            'dark_follow_system' => ['label'=>'跟随系统','type'=>'checkbox','default'=>true],
+            'dark_bg' => ['label'=>'页面背景','type'=>'color','default'=>'#0b1120','css_var'=>'--jl-dark-bg'],
+            'dark_card' => ['label'=>'卡片背景','type'=>'color','default'=>'#111827','css_var'=>'--jl-dark-card'],
+            'dark_text' => ['label'=>'主要文字','type'=>'color','default'=>'#e5e7eb','css_var'=>'--jl-dark-text'],
+            'dark_muted' => ['label'=>'次要文字','type'=>'color','default'=>'#94a3b8','css_var'=>'--jl-dark-muted'],
+            'dark_heading' => ['label'=>'标题文字','type'=>'color','default'=>'#f8fafc','css_var'=>'--jl-dark-heading'],
+            'dark_border' => ['label'=>'边框颜色','type'=>'color','default'=>'#263244','css_var'=>'--jl-dark-line'],
+            'dark_accent' => ['label'=>'主题高亮','type'=>'color','default'=>'#60a5fa','css_var'=>'--jl-dark-accent'],
+            'dark_header_bg' => ['label'=>'页眉背景','type'=>'color','default'=>'#0f172a','css_var'=>'--jl-dark-header'],
+            'dark_footer_bg' => ['label'=>'页脚背景','type'=>'color','default'=>'#020617','css_var'=>'--jl-dark-footer'],
+            'dark_image_brightness' => ['label'=>'图片亮度','type'=>'number','default'=>92,'min'=>40,'max'=>120,'unit'=>'%','css_var'=>'--jl-dark-image-brightness'],
+            'dark_transition' => ['label'=>'切换动画','type'=>'select','default'=>'fade','options'=>['none'=>'无','fade'=>'淡化','circle'=>'圆形扩散']],
+            'dark_enabled' => ['label'=>'启用深色模式','type'=>'checkbox','default'=>true],
+            'dark_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'dark_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'dark_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+        ]],
+        'animation' => ['title'=>'动画与性能','fields'=>[
+            'animations_enabled' => ['label'=>'启用动画','type'=>'checkbox','default'=>true],
+            'animation_style' => ['label'=>'默认动画','type'=>'select','default'=>'fade-up','options'=>['none'=>'无','fade'=>'淡入','fade-up'=>'向上淡入','slide'=>'滑入','scale'=>'缩放']],
+            'animation_duration' => ['label'=>'动画时长','type'=>'number','default'=>360,'min'=>0,'max'=>2000,'unit'=>'ms','css_var'=>'--jl-animation-duration'],
+            'animation_delay' => ['label'=>'交错延迟','type'=>'number','default'=>60,'min'=>0,'max'=>500,'unit'=>'ms','css_var'=>'--jl-animation-delay'],
+            'hover_duration' => ['label'=>'悬停过渡','type'=>'number','default'=>220,'min'=>0,'max'=>1000,'unit'=>'ms','css_var'=>'--jl-hover-duration'],
+            'scroll_reveal' => ['label'=>'滚动入场','type'=>'checkbox','default'=>true],
+            'parallax_enabled' => ['label'=>'视差背景','type'=>'checkbox','default'=>false],
+            'image_hover_zoom' => ['label'=>'图片悬停放大','type'=>'checkbox','default'=>true],
+            'page_transition' => ['label'=>'页面切换动画','type'=>'checkbox','default'=>false],
+            'reduce_blur_low_end' => ['label'=>'低性能关闭模糊','type'=>'checkbox','default'=>true],
+            'reduce_motion_system' => ['label'=>'尊重减少动态设置','type'=>'checkbox','default'=>true],
+            'lazy_module_render' => ['label'=>'模块延迟渲染','type'=>'checkbox','default'=>true],
+            'animation_enabled' => ['label'=>'启用动画与性能','type'=>'checkbox','default'=>true],
+            'animation_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'animation_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'animation_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'animation_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-animation-bg'],
+            'animation_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-animation-text'],
+        ]],
+        'interactions' => ['title'=>'按钮、表单与弹窗','fields'=>[
+            'button_style' => ['label'=>'按钮风格','type'=>'select','default'=>'solid','options'=>['solid'=>'实心','outline'=>'描边','soft'=>'柔和','gradient'=>'渐变']],
+            'button_radius' => ['label'=>'按钮圆角','type'=>'number','default'=>12,'min'=>0,'max'=>40,'unit'=>'px','css_var'=>'--jl-button-radius'],
+            'button_height' => ['label'=>'按钮高度','type'=>'number','default'=>42,'min'=>30,'max'=>64,'unit'=>'px','css_var'=>'--jl-button-height'],
+            'button_padding' => ['label'=>'按钮横向内边距','type'=>'number','default'=>18,'min'=>8,'max'=>40,'unit'=>'px','css_var'=>'--jl-button-padding'],
+            'input_radius' => ['label'=>'输入框圆角','type'=>'number','default'=>12,'min'=>0,'max'=>40,'unit'=>'px','css_var'=>'--jl-input-radius'],
+            'input_height' => ['label'=>'输入框高度','type'=>'number','default'=>44,'min'=>32,'max'=>68,'unit'=>'px','css_var'=>'--jl-input-height'],
+            'input_bg' => ['label'=>'输入框背景','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-input-bg'],
+            'input_border' => ['label'=>'输入框边框','type'=>'color','default'=>'#dbe2ea','css_var'=>'--jl-input-border'],
+            'input_focus' => ['label'=>'焦点色','type'=>'color','default'=>'#2563eb','css_var'=>'--jl-input-focus'],
+            'modal_radius' => ['label'=>'弹窗圆角','type'=>'number','default'=>20,'min'=>0,'max'=>60,'unit'=>'px','css_var'=>'--jl-modal-radius'],
+            'toast_position' => ['label'=>'提示位置','type'=>'select','default'=>'top-right','options'=>['top-right'=>'右上','top-center'=>'顶部','bottom-right'=>'右下','bottom-center'=>'底部']],
+            'focus_visible' => ['label'=>'键盘焦点轮廓','type'=>'checkbox','default'=>true],
+            'interactions_enabled' => ['label'=>'启用按钮、表单与弹窗','type'=>'checkbox','default'=>true],
+            'interactions_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'interactions_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'interactions_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'interactions_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-interactions-bg'],
+            'interactions_text' => ['label'=>'文字颜色','type'=>'color','default'=>'#18202b','css_var'=>'--jl-interactions-text'],
+        ]],
+        'comments' => ['title'=>'评论与互动','fields'=>[
+            'comments_enabled' => ['label'=>'启用评论','type'=>'checkbox','default'=>true],
+            'comments_ajax' => ['label'=>'AJAX 提交','type'=>'checkbox','default'=>true],
+            'comments_sort' => ['label'=>'默认排序','type'=>'select','default'=>'newest','options'=>['newest'=>'最新','oldest'=>'最早','popular'=>'最热']],
+            'comments_load_mode' => ['label'=>'加载方式','type'=>'select','default'=>'pages','options'=>['pages'=>'翻页','loadmore'=>'加载更多','all'=>'全部']],
+            'comments_per_page' => ['label'=>'每页数量','type'=>'number','default'=>20,'min'=>5,'max'=>100],
+            'comments_nested_depth' => ['label'=>'回复层级','type'=>'number','default'=>3,'min'=>1,'max'=>10],
+            'comments_show_avatar' => ['label'=>'显示头像','type'=>'checkbox','default'=>true],
+            'comments_allow_images' => ['label'=>'允许图片','type'=>'checkbox','default'=>true],
+            'comments_allow_links' => ['label'=>'允许链接','type'=>'checkbox','default'=>false],
+            'comments_anonymous' => ['label'=>'允许匿名','type'=>'checkbox','default'=>false],
+            'comments_like' => ['label'=>'评论点赞','type'=>'checkbox','default'=>true],
+            'comments_pin' => ['label'=>'评论置顶','type'=>'checkbox','default'=>true],
+            'comments_quick_reply' => ['label'=>'快捷回复','type'=>'checkbox','default'=>true],
+            'comments_empty_text' => ['label'=>'空评论提示','type'=>'text','default'=>'还没有评论，来说两句吧'],
+            'comments_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'comments_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'comments_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'comments_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-comments-bg'],
+        ]],
+        'community' => ['title'=>'社区外观','fields'=>[
+            'forum_enabled' => ['label'=>'启用社区','type'=>'checkbox','default'=>true],
+            'forum_home_style' => ['label'=>'首页样式','type'=>'select','default'=>'feed','options'=>['feed'=>'信息流','boards'=>'板块','mixed'=>'混合']],
+            'forum_post_layout' => ['label'=>'帖子布局','type'=>'select','default'=>'list','options'=>['list'=>'列表','cards'=>'卡片','compact'=>'紧凑']],
+            'forum_show_board_nav' => ['label'=>'显示板块导航','type'=>'checkbox','default'=>true],
+            'forum_show_quick_publish' => ['label'=>'快速发帖','type'=>'checkbox','default'=>true],
+            'forum_show_hot_topics' => ['label'=>'热门话题','type'=>'checkbox','default'=>true],
+            'forum_show_stats' => ['label'=>'社区统计','type'=>'checkbox','default'=>true],
+            'forum_show_author_card' => ['label'=>'作者卡片','type'=>'checkbox','default'=>true],
+            'forum_show_related_author' => ['label'=>'作者其他帖子','type'=>'checkbox','default'=>true],
+            'forum_cover_ratio' => ['label'=>'帖子封面比例','type'=>'select','default'=>'16/9','options'=>['16/9'=>'16:9','4/3'=>'4:3','1/1'=>'1:1']],
+            'forum_accent' => ['label'=>'社区高亮色','type'=>'color','default'=>'#7c3aed','css_var'=>'--jl-forum-accent'],
+            'forum_mobile_nav' => ['label'=>'手机板块导航','type'=>'checkbox','default'=>true],
+            'forum_compose_button' => ['label'=>'悬浮发帖按钮','type'=>'checkbox','default'=>true],
+            'forum_empty_text' => ['label'=>'空板块提示','type'=>'text','default'=>'这个板块还没有帖子'],
+            'community_enabled' => ['label'=>'启用社区外观','type'=>'checkbox','default'=>true],
+            'community_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'community_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'community_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+        ]],
+        'shop' => ['title'=>'商城外观','fields'=>[
+            'shop_enabled' => ['label'=>'启用商城','type'=>'checkbox','default'=>true],
+            'shop_archive_layout' => ['label'=>'列表布局','type'=>'select','default'=>'grid','options'=>['grid'=>'网格','list'=>'列表','compact'=>'紧凑']],
+            'shop_columns' => ['label'=>'桌面列数','type'=>'select','default'=>'4','options'=>['2'=>'2','3'=>'3','4'=>'4','5'=>'5']],
+            'shop_tablet_columns' => ['label'=>'平板列数','type'=>'select','default'=>'3','options'=>['1'=>'1','2'=>'2','3'=>'3']],
+            'shop_mobile_columns' => ['label'=>'手机列数','type'=>'select','default'=>'2','options'=>['1'=>'1','2'=>'2']],
+            'shop_card_style' => ['label'=>'卡片风格','type'=>'select','default'=>'elevated','options'=>['elevated'=>'悬浮','bordered'=>'边框','flat'=>'扁平']],
+            'shop_image_ratio' => ['label'=>'商品图比例','type'=>'select','default'=>'1/1','options'=>['1/1'=>'1:1','4/3'=>'4:3','3/4'=>'3:4','16/9'=>'16:9']],
+            'shop_show_rating' => ['label'=>'显示评分','type'=>'checkbox','default'=>true],
+            'shop_show_sales' => ['label'=>'显示销量','type'=>'checkbox','default'=>true],
+            'shop_show_badges' => ['label'=>'显示促销标识','type'=>'checkbox','default'=>true],
+            'shop_quick_add' => ['label'=>'快速加购','type'=>'checkbox','default'=>true],
+            'shop_sticky_buy' => ['label'=>'手机购买栏','type'=>'checkbox','default'=>true],
+            'shop_price_color' => ['label'=>'价格颜色','type'=>'color','default'=>'#dc2626','css_var'=>'--jl-price'],
+            'shop_empty_text' => ['label'=>'无商品提示','type'=>'text','default'=>'暂时没有商品'],
+            'shop_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'shop_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'shop_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+            'shop_bg' => ['label'=>'背景颜色','type'=>'color','default'=>'#ffffff','css_var'=>'--jl-shop-bg'],
+        ]],
+        'advanced' => ['title'=>'高级与自定义','fields'=>[
+            'custom_css' => ['label'=>'自定义 CSS','type'=>'code','default'=>''],
+            'header_code' => ['label'=>'页头代码','type'=>'code','default'=>''],
+            'footer_code' => ['label'=>'页脚代码','type'=>'code','default'=>''],
+            'custom_body_class' => ['label'=>'自定义 body 类','type'=>'text','default'=>''],
+            'remove_wp_generator' => ['label'=>'移除 WP 版本信息','type'=>'checkbox','default'=>true],
+            'disable_emojis' => ['label'=>'禁用 Emoji 脚本','type'=>'checkbox','default'=>true],
+            'disable_embeds' => ['label'=>'禁用 Auto Embed','type'=>'checkbox','default'=>false],
+            'disable_xmlrpc' => ['label'=>'禁用 XML-RPC','type'=>'checkbox','default'=>false],
+            'disable_admin_bar_front' => ['label'=>'前台隐藏管理条','type'=>'checkbox','default'=>false],
+            'image_quality' => ['label'=>'图片压缩质量','type'=>'number','default'=>86,'min'=>40,'max'=>100,'unit'=>'%'],
+            'svg_upload_admin' => ['label'=>'管理员允许 SVG','type'=>'checkbox','default'=>false],
+            'external_redirect' => ['label'=>'启用外链重定向','type'=>'checkbox','default'=>false],
+            'external_redirect_excludes' => ['label'=>'排除域名','type'=>'textarea','default'=>''],
+            'debug_theme' => ['label'=>'记录主题调试','type'=>'checkbox','default'=>false],
+            'advanced_enabled' => ['label'=>'启用高级与自定义','type'=>'checkbox','default'=>true],
+            'advanced_desktop' => ['label'=>'桌面端显示','type'=>'checkbox','default'=>true],
+            'advanced_tablet' => ['label'=>'平板端显示','type'=>'checkbox','default'=>true],
+            'advanced_mobile' => ['label'=>'手机端显示','type'=>'checkbox','default'=>true],
+        ]],
     ];
-    return apply_filters('jl_theme_settings_schema', $schema);
+    return $schema;
 }
+function jl_settings_schema(): array { return apply_filters('jl_theme_settings_schema',jl_appearance_settings_schema()); }
+function jl_appearance_settings_count(): int { $count=0; foreach(jl_appearance_settings_schema() as $section)$count+=count($section['fields']??[]); return $count; }
 
 function jl_settings_defaults(): array
 {
-    $defaults = [];
-    foreach (jl_settings_schema() as $section) {
-        foreach (($section['fields'] ?? []) as $key => $field) {
-            $defaults[$key] = $field['default'] ?? '';
-        }
-    }
+    $defaults=[];
+    foreach(jl_settings_schema() as $section) foreach(($section['fields']??[]) as $key=>$field) $defaults[$key]=$field['default']??'';
     return $defaults;
 }
-
-function jl_get_theme_value(string $key, mixed $default = null): mixed
+function jl_settings_count(): int { return count(jl_settings_defaults()); }
+function jl_get_theme_value(string $key,mixed $default=null): mixed
 {
-    $settings = jl_get_settings();
-    if (array_key_exists($key, $settings)) {
-        return $settings[$key];
-    }
-    foreach (jl_settings_schema() as $section) {
-        if (!isset($section['fields'][$key])) continue;
-        $field = $section['fields'][$key];
-        if (!empty($field['legacy'])) {
-            $legacy = jl_get_option((string) $field['legacy'], null);
-            if ($legacy !== null && $legacy !== '') return $field['type'] === 'checkbox' ? jl_value_enabled($legacy) : $legacy;
-        }
-        return $default ?? ($field['default'] ?? null);
-    }
+    $settings=jl_get_settings();
+    if(array_key_exists($key,$settings))return $settings[$key];
+    foreach(jl_settings_schema() as $section)if(isset($section['fields'][$key]))return $default??($section['fields'][$key]['default']??null);
     return $default;
 }
-
-function jl_value_enabled(mixed $value): bool
+function jl_value_enabled(mixed $value): bool { return in_array($value,[true,1,'1','true','on','yes','enabled'],true); }
+function jl_sanitize_setting_value(array $field,mixed $value): mixed
 {
-    return in_array($value, [true, 1, '1', 'true', 'on', 'yes', 'enabled'], true);
+    $type=(string)($field['type']??'text');
+    if($type==='checkbox')return jl_value_enabled($value);
+    if($type==='number'){$number=is_numeric($value)?(float)$value:(float)($field['default']??0);$number=max((float)($field['min']??-PHP_FLOAT_MAX),min((float)($field['max']??PHP_FLOAT_MAX),$number));return ((float)($field['step']??1)<1)?round($number,3):(int)round($number);}
+    if($type==='color'){$color=sanitize_hex_color((string)$value);return $color?:(string)($field['default']??'#000000');}
+    if($type==='select'){$value=sanitize_key((string)$value);return array_key_exists($value,(array)($field['options']??[]))?$value:(string)($field['default']??'');}
+    if(in_array($type,['url','media'],true))return esc_url_raw((string)$value);
+    if($type==='textarea')return wp_kses_post((string)$value);
+    if($type==='code')return current_user_can('unfiltered_html')?(string)$value:wp_kses_post((string)$value);
+    if(in_array($type,['password','secret_textarea'],true))return trim((string)$value);
+    return sanitize_text_field((string)$value);
 }
-
-function jl_sanitize_setting_value(array $field, mixed $value): mixed
-{
-    $type = (string) ($field['type'] ?? 'text');
-    if ($type === 'checkbox') return jl_value_enabled($value);
-    if ($type === 'number') {
-        $number = is_numeric($value) ? (float) $value : (float) ($field['default'] ?? 0);
-        $number = max((float) ($field['min'] ?? -PHP_FLOAT_MAX), min((float) ($field['max'] ?? PHP_FLOAT_MAX), $number));
-        return ((float) ($field['step'] ?? 1) < 1) ? round($number, 2) : (int) round($number);
-    }
-    if ($type === 'color') {
-        $color = sanitize_hex_color((string) $value);
-        return $color ?: (string) ($field['default'] ?? '#000000');
-    }
-    if ($type === 'select') {
-        $value = sanitize_key((string) $value);
-        return array_key_exists($value, (array) ($field['options'] ?? [])) ? $value : (string) ($field['default'] ?? '');
-    }
-    if ($type === 'url') return esc_url_raw((string) $value);
-    if ($type === 'textarea') return wp_kses_post((string) $value);
-    if ($type === 'secret_textarea') return trim((string) $value);
-    if ($type === 'code') return current_user_can('unfiltered_html') ? (string) $value : wp_kses_post((string) $value);
-    if ($type === 'password') return trim((string) $value);
-    return sanitize_text_field((string) $value);
-}
-
 function jl_sanitize_theme_settings(array $input): array
 {
-    $clean = [];
-    $existing = jl_get_settings();
-    foreach (jl_settings_schema() as $section) {
-        foreach (($section['fields'] ?? []) as $key => $field) {
-            $type = (string) ($field['type'] ?? 'text');
-            if (in_array($type, ['password', 'secret_textarea'], true)) {
-                $submitted = trim((string) ($input[$key] ?? ''));
-                $clean[$key] = $submitted === '' ? (string) ($existing[$key] ?? '') : jl_sanitize_setting_value($field, $submitted);
-                continue;
-            }
-            $value = $type === 'checkbox' ? !empty($input[$key]) : ($input[$key] ?? ($field['default'] ?? ''));
-            $clean[$key] = jl_sanitize_setting_value($field, $value);
-        }
-    }
-    return apply_filters('jl_sanitized_theme_settings', $clean, $input);
+    $clean=[];$existing=jl_get_settings();
+    foreach(jl_settings_schema() as $section)foreach(($section['fields']??[]) as $key=>$field){$type=(string)($field['type']??'text');if(in_array($type,['password','secret_textarea'],true)){$submitted=trim((string)($input[$key]??''));$clean[$key]=$submitted===''?(string)($existing[$key]??''):jl_sanitize_setting_value($field,$submitted);continue;}$value=$type==='checkbox'?!empty($input[$key]):($input[$key]??($field['default']??''));$clean[$key]=jl_sanitize_setting_value($field,$value);}
+    return apply_filters('jl_sanitized_theme_settings',$clean,$input);
 }
-
 function jl_redact_secret_settings(array $settings): array
 {
-    foreach (jl_settings_schema() as $section) {
-        foreach (($section['fields'] ?? []) as $key => $field) {
-            if (in_array((string) ($field['type'] ?? ''), ['password', 'secret_textarea'], true)) {
-                unset($settings[$key]);
-            }
-        }
-    }
-    return $settings;
+    foreach(jl_settings_schema() as $section)foreach(($section['fields']??[]) as $key=>$field)if(in_array((string)($field['type']??''),['password','secret_textarea'],true))unset($settings[$key]);return $settings;
 }
-
 function jl_update_theme_settings(array $input): bool
 {
-    if (!current_user_can('manage_options')) return false;
-    $old = jl_get_settings();
-    update_option('jl_theme_settings_backup', ['time'=>time(), 'settings'=>$old], false);
-    $clean = jl_sanitize_theme_settings($input);
-    $updated = update_option('jl_theme_settings', $clean, false);
-    jl_get_settings(true);
-    foreach (jl_settings_schema() as $section) {
-        foreach (($section['fields'] ?? []) as $key => $field) {
-            if (!empty($field['legacy']) && array_key_exists($key, $clean)) jl_update_legacy_option((string) $field['legacy'], $clean[$key]);
-        }
-    }
-    do_action('jl_theme_settings_saved', $clean, $old);
-    return $updated;
+    if(!current_user_can('manage_options'))return false;$old=jl_get_settings();$history=get_option('jl_theme_settings_history',[]);if(!is_array($history))$history=[];array_unshift($history,['time'=>time(),'settings'=>$old,'modules'=>jl_get_home_modules()]);update_option('jl_theme_settings_history',array_slice($history,0,10),false);update_option('jl_theme_settings_backup',['time'=>time(),'settings'=>$old],false);$clean=jl_sanitize_theme_settings($input);$updated=update_option('jl_theme_settings',$clean,false);jl_get_settings(true);do_action('jl_theme_settings_saved',$clean,$old);return $updated;
 }
-
-function jl_setting_dependencies_json(array $field): string
+function jl_setting_dependencies_json(array $field): string { return !empty($field['depends'])?wp_json_encode($field['depends'],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES):''; }
+function jl_theme_presets(): array
 {
-    return !empty($field['depends']) ? wp_json_encode($field['depends'], JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) : '';
+    return [
+      'clean'=>['label'=>'清爽蓝白','settings'=>['accent_color'=>'#2563eb','accent_color_2'=>'#06b6d4','body_bg'=>'#f5f7fb','card_bg'=>'#ffffff','header_layout'=>'classic','card_style'=>'elevated','footer_bg'=>'#0f172a']],
+      'dark'=>['label'=>'深邃夜色','settings'=>['dark_default'=>true,'accent_color'=>'#60a5fa','accent_color_2'=>'#a78bfa','dark_bg'=>'#070b14','dark_card'=>'#111827','header_layout'=>'minimal']],
+      'warm'=>['label'=>'温暖杂志','settings'=>['accent_color'=>'#c2410c','accent_color_2'=>'#d97706','body_bg'=>'#fff7ed','card_bg'=>'#fffbeb','font_family_heading'=>'serif','archive_layout'=>'grid']],
+      'green'=>['label'=>'自然社区','settings'=>['accent_color'=>'#15803d','accent_color_2'=>'#0f766e','body_bg'=>'#f0fdf4','forum_accent'=>'#15803d','header_layout'=>'split']],
+      'commerce'=>['label'=>'现代商城','settings'=>['accent_color'=>'#db2777','accent_color_2'=>'#7c3aed','shop_columns'=>'4','shop_card_style'=>'bordered','header_layout'=>'centered','hero_style'=>'split']],
+      'minimal'=>['label'=>'极简阅读','settings'=>['accent_color'=>'#111827','accent_color_2'=>'#475569','body_bg'=>'#ffffff','card_bg'=>'#ffffff','card_style'=>'flat','layout_content_style'=>'flat','header_layout'=>'minimal','footer_layout'=>'minimal']],
+    ];
 }
-
+function jl_apply_theme_preset(string $preset): bool
+{
+    $presets=jl_theme_presets();if(!isset($presets[$preset]))return false;return jl_update_theme_settings(array_merge(jl_settings_defaults(),jl_get_settings(),$presets[$preset]['settings']));
+}
 function jl_theme_css_variables(): string
 {
-    $vars = [
-        '--jl-bg' => jl_get_theme_value('body_bg', '#f5f7fb'),
-        '--jl-card' => jl_get_theme_value('card_bg', '#ffffff'),
-        '--jl-text' => jl_get_theme_value('text_color', '#18202b'),
-        '--jl-line' => jl_get_theme_value('border_color', '#e5e7eb'),
-        '--jl-accent' => jl_get_theme_value('accent_color', '#2563eb'),
-        '--jl-accent-2' => jl_get_theme_value('accent_color_2', '#7c3aed'),
-        '--jl-radius' => (int) jl_get_theme_value('card_radius', 18) . 'px',
-        '--jl-max-width' => (int) jl_get_theme_value('max_width', 1180) . 'px',
-        '--jl-sidebar-width' => (int) jl_get_theme_value('sidebar_width', 320) . 'px',
-        '--jl-header-height' => (int) jl_get_theme_value('header_height', 70) . 'px',
-        '--jl-logo-width' => (int) jl_get_theme_value('logo_width', 190) . 'px',
-        '--jl-thumb-ratio' => str_replace('/', ' / ', (string) jl_get_theme_value('thumbnail_ratio', '16/10')),
-    ];
-    $css = ':root{';
-    foreach ($vars as $key=>$value) $css .= $key . ':' . preg_replace('/[{};]/', '', (string) $value) . ';';
-    $css .= 'font-size:' . (int) jl_get_theme_value('base_font_size', 16) . 'px;}';
-    $custom = (string) jl_get_theme_value('custom_css', '');
-    return $css . "\n" . $custom;
+    $css=':root{';foreach(jl_settings_schema() as $section)foreach(($section['fields']??[]) as $key=>$field){if(empty($field['css_var']))continue;$value=jl_get_theme_value($key,$field['default']??'');$unit=(string)($field['unit']??'');if($unit==='%'&&str_contains((string)$field['css_var'],'opacity'))$value=((float)$value/100);elseif($unit!==''&&!in_array($unit,['%','秒'],true)&&is_numeric($value))$value.=$unit;elseif($unit==='%'&&is_numeric($value))$value.='%';$css.=(string)$field['css_var'].':'.preg_replace('/[{};]/','',(string)$value).';';}$css.='--jl-thumb-ratio:'.str_replace('/',' / ',(string)jl_get_theme_value('thumbnail_ratio','16/10')).';}';$bg=(string)jl_get_theme_value('site_background_image','');if($bg!=='')$css.='body{background-image:url("'.esc_url_raw($bg).'");}';return $css."\n".(string)jl_get_theme_value('custom_css','');
 }
-
-add_filter('body_class', static function(array $classes): array {
-    $classes[] = 'jl-site-' . sanitize_html_class((string) jl_get_theme_value('site_layout','wide'));
-    $classes[] = 'jl-header-' . sanitize_html_class((string) jl_get_theme_value('header_layout','classic'));
-    $classes[] = 'jl-sidebar-' . sanitize_html_class((string) jl_get_theme_value('sidebar_position','right'));
-    if (jl_value_enabled(jl_get_theme_value('dark_default', false))) $classes[] = 'jl-dark-default';
-    return $classes;
-});
-
-add_filter('excerpt_length', static fn(): int => (int) jl_get_theme_value('card_excerpt_length', 90), 1000);
+add_filter('body_class',static function(array $classes):array{foreach(['site_layout','header_layout','nav_hover_style','archive_layout','card_style','single_title_style','page_title_style','footer_layout','mobile_sidebar_mode','button_style'] as $key)$classes[]='jl-'.$key.'-'.sanitize_html_class((string)jl_get_theme_value($key,''));foreach(['dark_default','animations_enabled','font_smoothing','layout_section_shadow','mobile_safe_area'] as $key)if(jl_value_enabled(jl_get_theme_value($key,false)))$classes[]='jl-'.$key;$custom=preg_split('/\s+/',(string)jl_get_theme_value('custom_body_class',''),-1,PREG_SPLIT_NO_EMPTY);foreach($custom as $class)$classes[]=sanitize_html_class($class);return array_values(array_unique($classes));});
+add_filter('excerpt_length',static fn():int=>(int)jl_get_theme_value('card_excerpt_length',90),1000);

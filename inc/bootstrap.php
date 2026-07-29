@@ -5,7 +5,6 @@ defined('ABSPATH') || exit;
 $files = [
     '/inc/compat/options.php',
     '/inc/compat/data.php',
-    '/inc/compat/migration.php',
     '/inc/compat/contracts.php',
     '/inc/core/helpers.php',
     '/inc/core/install.php',
@@ -36,6 +35,7 @@ $files = [
     '/inc/core/metaboxes.php',
     '/inc/core/widgets.php',
     '/inc/theme/settings-schema.php',
+    '/inc/theme/appearance.php',
     '/inc/theme/home-builder.php',
     '/inc/theme/setup.php',
     '/inc/theme/post-types.php',

@@ -1,39 +1,18 @@
-# 兼容策略与当前覆盖
+# 0.7.0 兼容边界
 
-## 数据兼容
+## 本版策略
 
-- 继续读取 `zibll_options`，提供 `_pz($key, $default)` 兼容入口；
-- 读取旧 Logo、幻灯片、常见价格、会员价格、余额、积分、经验和会员字段；
-- 旧已购买记录可只读授权；
-- 分批迁移已知用户资产、会员和已支付内容权益；
-- 无法确认字段含义时不迁移金额、支付渠道、退款和财务明细。
+0.7.0 的外观设置采用干净安装、重新配置，不以迁移旧主题设置为交付目标。新设置保存在 `jl_theme_settings`，首页模块保存在九流自己的配置中。
 
-## 已确认事件与 AJAX
+代码中仍保留 `_pz()` 的最小只读兼容入口，避免少量已知第三方调用立即报错；九流外观模板不会依赖它生成页面。该入口不代表已完成原主题全部设置兼容。
 
-兼容注册表分为 `implemented`、`planned`、`blocked`。当前安全转接包括签到、收藏、关注、购物车、投票，以及订单创建、支付成功、关闭、退款、签到、收藏、关注、回答采纳和提现处理事件。
+## 接口边界
 
-`initiate_pay`、`submit_order`、`admin_payment_submit` 等旧高风险接口仍为 blocked。新系统拥有独立安全支付入口，但在原接口的参数名、Nonce、返回 JSON 和副作用没有逐项确认前，不注册同名写操作。
+原主题未知的 AJAX、Action 和 Filter 不会用空实现凑数量。只有参数、权限、返回值和副作用已经确认的接口才会转接，尤其不会猜测支付、退款、账户和登录写接口。
 
-## 新扩展点
+## 版权边界
 
-- `jl_order_created` / `jl_order_status_changed` / `jl_order_paid` / `jl_order_refunded`
-- `jl_payment_attempt_created` / `jl_payment_event_recorded`
-- `jl_social_login` / `jl_social_account_bound` / `jl_social_account_unbound`
-- `jl_account_adjusted` / `jl_user_signed_in`
-- `jl_private_message_sent`
-- `jl_forum_bounty_created` / `jl_forum_answer_adopted`
-- `jl_after_sale_requested` / `jl_after_sale_processed` / `jl_order_shipped`
-- `jl_commission_created` / `jl_withdrawal_requested` / `jl_withdrawal_processed`
-- `jl_invoice_requested` / `jl_invoice_processed`
-
-第三方支付适配器只有在官方签名、商户身份、订单号、金额、币种和时间窗口全部验证后，才能调用订单终态函数。
-
-## 0.6.0 新扩展点
-
-- `jl_badge_awarded` / `jl_certification_submitted` / `jl_certification_reviewed`
-- `jl_plate_joined` / `jl_forum_report_submitted` / `jl_forum_report_resolved`
-- `jl_user_banned` / `jl_moderator_application_reviewed`
-- `jl_product_variants_saved`
-- `jl_chunk_upload_completed` / `jl_frontend_post_submitted`
-
-板块关注使用独立的 `plate_follow` 收藏类型；商品规格 ID 会保存在购物车、订单明细和库存状态中。旧插件只有在参数契约被确认后才会建立同名转接。
+- 不解密或还原受保护文件；
+- 不复制原作者 JavaScript、CSS、PHP、HTML 模板和品牌素材；
+- 第三方开源库只从其上游项目按许可证引入；
+- 通过 WordPress 标准接口和公开文档独立实现功能等价能力。

@@ -1,18 +1,21 @@
 {
   "name": "九流开放主题",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "build_date": "2026-07-29",
-  "source": "independent clean-room implementation continued from verified 0.5.0",
-  "release_tier": "functional development build / isolated test environment only",
+  "source": "independent clean-room implementation continued from verified 0.6.0",
+  "release_tier": "appearance and settings development build / isolated test environment only",
   "database_version": "0.6.0",
   "database_tables": 35,
-  "theme_settings": 192,
-  "settings_sections": 14,
-  "home_module_types": 10,
+  "appearance_sections": 24,
+  "appearance_field_definitions": 436,
+  "all_settings_sections": 31,
+  "all_settings_fields": 550,
+  "theme_presets": 6,
+  "home_module_types": 23,
   "shortcodes": 25,
-  "widgets": 11,
-  "external_payment_adapters": 5,
-  "social_login_providers": 13,
+  "widget_classes": 13,
+  "php_files": 67,
+  "jl_function_definitions": 399,
   "verification_environment": {
     "os": "Debian 13.3 amd64",
     "php": "8.4.16",
@@ -22,17 +25,9 @@
     "transaction_isolation": "REPEATABLE-READ"
   },
   "tests": {
-    "regression_030": 33,
-    "regression_040": 13,
-    "regression_050": 32,
-    "new_060": 25,
     "contracts": 18,
-    "frontend_submission": 1,
-    "migration": 1,
-    "concurrent_pay_workers": 8,
-    "concurrent_refund_workers": 6,
-    "concurrent_adoption_workers": 8,
-    "concurrent_plate_join_workers": 4,
-    "concurrent_variant_order_workers": 2
+    "appearance": 15,
+    "frontend_routes": 7,
+    "php_lint_files": 67
   }
 }
