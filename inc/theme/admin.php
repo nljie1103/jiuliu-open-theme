@@ -20,12 +20,14 @@ add_action('admin_enqueue_scripts', static function(string $hook): void {
 
 add_action('admin_post_jl_theme_save', static function():void{
     if(!current_user_can('manage_options'))wp_die('没有权限。');check_admin_referer('jl_theme_save');
+    if (function_exists('jl_create_settings_snapshot')) jl_create_settings_snapshot('保存前自动快照');
     jl_update_theme_settings(is_array($_POST['settings']??null)?wp_unslash($_POST['settings']):[]);
     jl_update_home_modules(is_array($_POST['modules']??null)?wp_unslash($_POST['modules']):[]);
     wp_safe_redirect(add_query_arg(['page'=>'jiuliu-theme-settings','updated'=>'1'],admin_url('themes.php')));exit;
 });
 add_action('admin_post_jl_theme_preset',static function():void{
     if(!current_user_can('manage_options'))wp_die('没有权限。');check_admin_referer('jl_theme_preset');
+    if (function_exists('jl_create_settings_snapshot')) jl_create_settings_snapshot('应用预设前快照');
     jl_apply_theme_preset(sanitize_key((string)($_POST['preset']??'')));
     wp_safe_redirect(add_query_arg(['page'=>'jiuliu-theme-settings','preset'=>'1'],admin_url('themes.php')));exit;
 });
@@ -39,6 +41,7 @@ add_action('admin_post_jl_theme_import',static function():void{
     if(!current_user_can('manage_options'))wp_die('没有权限。');check_admin_referer('jl_theme_import');$raw=trim((string)wp_unslash($_POST['import_json']??''));
     if(!empty($_FILES['import_file']['tmp_name'])&&is_uploaded_file($_FILES['import_file']['tmp_name'])){if((int)$_FILES['import_file']['size']>2*1024*1024)wp_die('导入文件超过 2MB。');$raw=(string)file_get_contents($_FILES['import_file']['tmp_name']);}
     $payload=json_decode($raw,true);if(!is_array($payload)||($payload['format']??'')!=='jiuliu-open-theme-settings')wp_die('不是有效的九流主题设置文件。');
+    if (function_exists('jl_create_settings_snapshot')) jl_create_settings_snapshot('导入配置前快照');
     if(isset($payload['settings'])&&is_array($payload['settings']))jl_update_theme_settings($payload['settings']);if(isset($payload['home_modules'])&&is_array($payload['home_modules']))jl_update_home_modules($payload['home_modules']);
     wp_safe_redirect(add_query_arg(['page'=>'jiuliu-theme-settings','imported'=>'1'],admin_url('themes.php')));exit;
 });

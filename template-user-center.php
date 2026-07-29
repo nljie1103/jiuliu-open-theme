@@ -47,7 +47,7 @@ $tab_icons = ['dashboard'=>'home','orders'=>'package','wallet'=>'wallet','member
 <?php if (!$orders) : ?><?php echo jl_ui_empty('暂无订单', '购买内容或商品后，订单会显示在这里。', 'package'); ?><?php else : ?><div class="jl-order-list">
 <?php foreach ($orders as $order) : $order_items = jl_get_order_items((int)$order['id']); ?>
 <article class="jl-order-card">
-    <div class="jl-order-card__head"><div><strong><?php echo esc_html($order['subject']); ?></strong><div class="jl-order-card__meta"><span><?php echo esc_html($order['order_no']); ?></span><span><?php echo esc_html($order['created_at']); ?></span><?php echo jl_ui_status_label((string)$order['status']); ?></div></div><div class="jl-order-card__total"><?php echo esc_html(strtoupper((string)$order['currency'])); ?> <?php echo esc_html($order['total']); ?></div></div>
+    <div class="jl-order-card__head"><div><strong><?php echo esc_html($order['subject']); ?></strong><div class="jl-order-card__meta"><span><?php echo esc_html($order['order_no']); ?></span><span><?php echo esc_html($order['created_at']); ?></span><?php echo jl_ui_status_label((string)$order['status']); ?></div></div><div class="jl-order-card__total"><?php echo esc_html(function_exists('jl_format_order_total') ? jl_format_order_total($order) : strtoupper((string)$order['currency']).' '.$order['total']); ?></div></div>
     <div class="jl-order-actions">
     <?php if ($order['status'] === 'pending') : ?>
         <button class="jl-button" data-jl-pay-order data-order-id="<?php echo (int)$order['id']; ?>" data-pay="balance">余额支付</button>

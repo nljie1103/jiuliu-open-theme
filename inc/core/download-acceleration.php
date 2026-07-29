@@ -135,17 +135,19 @@ function jl_resolve_remote_range_source(array $download): array|WP_Error
         clearstatcache(true, $cache);
         if (!(is_file($cache) && is_file($meta_file) && filemtime($cache) >= time() - $ttl)) {
             $temp = $cache . '.tmp-' . wp_generate_password(8, false, false);
+            $request_headers = [
+                'Range'=>'bytes=' . $range['start'] . '-' . $range['end'],
+                'Accept-Encoding'=>'identity',
+                'User-Agent'=>'JiuliuOpenTheme/' . JL_THEME_VERSION,
+            ];
+            if (function_exists('jl_object_storage_request_headers')) $request_headers = jl_object_storage_request_headers($url, 'GET', $request_headers);
             $response = wp_safe_remote_get($url, [
                 'timeout'=>max(10, min(180, (int) jl_get_setting('download_remote_timeout', 60))),
                 'redirection'=>3,
                 'stream'=>true,
                 'filename'=>$temp,
                 'limit_response_size'=>($range['end'] - $range['start'] + 1) + 4096,
-                'headers'=>[
-                    'Range'=>'bytes=' . $range['start'] . '-' . $range['end'],
-                    'Accept-Encoding'=>'identity',
-                    'User-Agent'=>'JiuliuOpenTheme/' . JL_THEME_VERSION,
-                ],
+                'headers'=>$request_headers,
             ]);
             $code = is_wp_error($response) ? 0 : (int) wp_remote_retrieve_response_code($response);
             $content_range = is_wp_error($response) ? '' : (string) wp_remote_retrieve_header($response, 'content-range');

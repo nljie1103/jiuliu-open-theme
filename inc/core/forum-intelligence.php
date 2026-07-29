@@ -162,6 +162,8 @@ function jl_search_queue_add(string $object_type,int $object_id,string $operatio
 function jl_process_search_queue(int $limit=100): array
 {
     if(!jl_meili_enabled())return ['processed'=>0,'failed'=>0,'disabled'=>true];
+    $lease = function_exists('jl_acquire_distributed_lease') ? jl_acquire_distributed_lease('meili-search-queue', 120) : '';
+    if (is_wp_error($lease)) return ['processed'=>0,'failed'=>0,'busy'=>true];
     global $wpdb;$table=jl_db_table('search_queue');$limit=max(1,min(500,$limit));$processed=0;$failed=0;
     $ids=$wpdb->get_col($wpdb->prepare("SELECT id FROM {$table} WHERE status IN ('pending','failed') AND available_at<=%s ORDER BY id ASC LIMIT %d",jl_now_mysql(),$limit));
     foreach((array)$ids as $queue_id){
@@ -179,6 +181,7 @@ function jl_process_search_queue(int $limit=100): array
         });
         if(is_wp_error($result))$failed++;else$processed++;
     }
+    if (is_string($lease) && $lease !== '' && function_exists('jl_release_distributed_lease')) jl_release_distributed_lease('meili-search-queue', $lease);
     return ['processed'=>$processed,'failed'=>$failed,'disabled'=>false];
 }
 
