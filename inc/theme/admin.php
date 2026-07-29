@@ -60,7 +60,7 @@ function jl_render_theme_settings_page(): void
     if (!current_user_can('manage_options')) return;
     $settings = jl_get_settings(); $options = jl_get_legacy_options();
     ?>
-    <div class="wrap"><h1>九流开放主题 0.3.0</h1><?php if (!empty($_GET['updated'])) : ?><div class="notice notice-success"><p>设置已保存。</p></div><?php endif; ?>
+    <div class="wrap"><h1>九流开放主题 0.3.1</h1><?php if (!empty($_GET['updated'])) : ?><div class="notice notice-success"><p>设置已保存。</p></div><?php endif; ?>
     <p><strong>定位：</strong>功能型开发里程碑。核心账户、会员、订单、内容权限、下载、购物车、库存、退款、论坛和通知已独立实现；外部支付官方适配与完整视觉兼容仍需继续。</p>
     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>"><input type="hidden" name="action" value="jl_theme_save"><?php wp_nonce_field('jl_theme_save'); ?>
     <h2>外观兼容</h2><table class="form-table"><tr><th>固定导航</th><td><input type="checkbox" name="nav_fixed" value="1" <?php checked(jl_option_enabled('nav_fixed')); ?>></td></tr><tr><th>底部文字</th><td><textarea class="large-text" rows="3" name="footer_text"><?php echo esc_textarea((string) jl_get_option('footer_text', '')); ?></textarea></td></tr></table>

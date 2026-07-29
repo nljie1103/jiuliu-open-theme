@@ -99,14 +99,14 @@ function jl_revoke_order_entitlements(int $order_id): void
 
 function jl_user_can_access(int $post_id, int $user_id = 0): bool
 {
-    if (current_user_can('edit_post', $post_id)) {
+    $user_id = $user_id ?: get_current_user_id();
+    if ($user_id > 0 && user_can($user_id, 'edit_post', $post_id)) {
         return true;
     }
     $config = jl_get_access_config($post_id);
     if ($config['mode'] === 'free') {
         return true;
     }
-    $user_id = $user_id ?: get_current_user_id();
     if ($user_id <= 0) {
         return false;
     }
@@ -174,7 +174,15 @@ add_filter('the_content', static function (string $content): string {
     if ($config['mode'] === 'free' || jl_user_can_access($post_id)) {
         return $content;
     }
-    $preview = $config['preview'] !== '' ? wpautop(wp_kses_post($config['preview'])) : wp_trim_words(wp_strip_all_tags($content), 80, '…');
+    $post = get_post($post_id);
+    $manual_excerpt = $post ? trim((string) $post->post_excerpt) : '';
+    if ($config['preview'] !== '') {
+        $preview = wpautop(wp_kses_post($config['preview']));
+    } elseif ($manual_excerpt !== '') {
+        $preview = wpautop(wp_kses_post($manual_excerpt));
+    } else {
+        $preview = '<p>付费内容已隐藏，请登录并取得访问权限后查看。</p>';
+    }
     return '<div class="jl-paid-preview">' . $preview . '</div>' . jl_render_paywall($post_id);
 }, 30);
 
