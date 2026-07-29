@@ -103,6 +103,10 @@ function jl_user_can_access(int $post_id, int $user_id = 0): bool
     if ($user_id > 0 && user_can($user_id, 'edit_post', $post_id)) {
         return true;
     }
+    if (function_exists('jl_user_can_access_category_rule')) {
+        $category_access = jl_user_can_access_category_rule($post_id, $user_id);
+        if ($category_access === false) return false;
+    }
     $config = jl_get_access_config($post_id);
     if ($config['mode'] === 'free') {
         return true;

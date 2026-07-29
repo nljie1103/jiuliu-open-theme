@@ -26,6 +26,13 @@ function jl_handle_forum_submit(): void
     $title = jl_clean_text($_POST['title'] ?? '', 160);
     $content = wp_kses_post((string) ($_POST['content'] ?? ''));
     $topic = max(0, (int) ($_POST['topic'] ?? 0));
+    $plate_id = max(0, (int) ($_POST['plate_id'] ?? 0));
+    if ($plate_id > 0 && (!function_exists('jl_can_post_to_plate') || !jl_can_post_to_plate($plate_id, $user_id))) {
+        wp_die('你没有在该板块发帖的权限。');
+    }
+    if (function_exists('jl_user_is_forum_banned') && jl_user_is_forum_banned($user_id, 'forum', $plate_id)) {
+        wp_die('你的论坛发布权限已被限制。');
+    }
 
     if ($title === '' || trim(wp_strip_all_tags($content)) === '') {
         wp_die('标题和内容不能为空。');
@@ -56,6 +63,11 @@ function jl_handle_forum_submit(): void
     $post_id = (int) $result;
     if ($topic > 0 && term_exists($topic, 'forum_topic')) {
         wp_set_object_terms($post_id, [$topic], 'forum_topic', false);
+    }
+    if ($plate_id > 0 && get_post_type($plate_id) === 'plate') {
+        update_post_meta($post_id, '_jl_plate_id', $plate_id);
+    } elseif ($is_new) {
+        delete_post_meta($post_id, '_jl_plate_id');
     }
 
     $poll_raw = sanitize_textarea_field((string) ($_POST['poll_options'] ?? ''));

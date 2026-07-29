@@ -194,6 +194,29 @@ function jl_credit_account(
     ));
 }
 
+function jl_debit_account(
+    int $user_id,
+    string $asset,
+    float|int|string $amount,
+    string $reference_type,
+    int $reference_id,
+    string $idempotency_key,
+    string $note = ''
+): array|WP_Error {
+    if ((float) $amount < 0) {
+        return new WP_Error('jl_invalid_debit', '扣款金额不能为负数。');
+    }
+    return jl_db_transaction(static fn () => jl_adjust_account(
+        $user_id,
+        $asset,
+        -abs((float) $amount),
+        $reference_type,
+        $reference_id,
+        $idempotency_key,
+        $note
+    ));
+}
+
 function jl_get_account_ledger(int $user_id, int $limit = 30): array
 {
     global $wpdb;

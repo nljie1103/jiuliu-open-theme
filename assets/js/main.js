@@ -162,6 +162,7 @@
             object_id: button.dataset.objectId,
             quantity: button.dataset.quantity || '1',
             pay_method: button.dataset.pay || 'balance',
+            variant_id: (button.dataset.variantSource && doc.querySelector('input[name="' + button.dataset.variantSource + '"]:checked')) ? doc.querySelector('input[name="' + button.dataset.variantSource + '"]:checked').value : (button.dataset.variantId || '0'),
           });
           setMessage(button, result.message, true);
           if (!handlePaymentResult(result)) window.setTimeout(() => window.location.reload(), 600);
@@ -216,14 +217,14 @@
 
     if (button.matches('[data-jl-cart-add]')) {
       withBusy(button, async () => {
-        try { const result = await request('jl_cart_update', { product_id: button.dataset.productId, quantity: button.dataset.quantity || '1' }); setMessage(button, result.message, true); }
+        try { const result = await request('jl_cart_update', { product_id: button.dataset.productId, variant_id: (button.dataset.variantSource && doc.querySelector('input[name="' + button.dataset.variantSource + '"]:checked')) ? doc.querySelector('input[name="' + button.dataset.variantSource + '"]:checked').value : (button.dataset.variantId || '0'), quantity: button.dataset.quantity || '1' }); setMessage(button, result.message, true); }
         catch (error) { setMessage(button, error.message); }
       });
     }
 
     if (button.matches('[data-jl-cart-remove]')) {
       withBusy(button, async () => {
-        try { await request('jl_cart_update', { product_id: button.dataset.productId, quantity: '0' }); window.location.reload(); }
+        try { await request('jl_cart_update', { product_id: button.dataset.productId, variant_id: button.dataset.variantId || '0', quantity: '0' }); window.location.reload(); }
         catch (error) { setMessage(button, error.message); }
       });
     }
@@ -269,12 +270,48 @@
       });
     }
 
+
+
+    if (button.matches('[data-jl-plate-follow]')) {
+      withBusy(button, async () => {
+        try { const result=await request('jl_plate_follow',{plate_id:button.dataset.plateId}); button.textContent=result.data?'取消关注':'关注板块'; setMessage(button,result.message,true); }
+        catch(error){setMessage(button,error.message);}
+      });
+    }
+
+    if (button.matches('[data-jl-plate-join]')) {
+      withBusy(button, async () => {
+        try { const result=await request('jl_plate_join',{plate_id:button.dataset.plateId,method:button.dataset.method||'free'});setMessage(button,result.message,true);button.dataset.finalText='已加入';button.dataset.finalDisabled='1'; }
+        catch(error){setMessage(button,error.message);}
+      });
+    }
+
+    if (button.matches('[data-jl-private-block]')) {
+      withBusy(button, async () => {
+        try { const result=await request('jl_private_block',{user_id:button.dataset.userId});button.textContent=result.data?'取消屏蔽':'屏蔽用户';setMessage(button,result.message,true); }
+        catch(error){setMessage(button,error.message);}
+      });
+    }
+
+    if (button.matches('[data-jl-report]')) {
+      const reason=window.prompt('举报原因：','违规内容');if(!reason)return;const details=window.prompt('补充说明（可选）：','')||'';
+      withBusy(button,async()=>{try{const result=await request('jl_forum_report',{object_type:button.dataset.objectType,object_id:button.dataset.objectId,reason,details});setMessage(button,result.message,true);button.dataset.finalText='已举报';button.dataset.finalDisabled='1';}catch(error){setMessage(button,error.message);}});
+    }
+
+    if (button.matches('[data-jl-private-delete]')) {
+      if(!window.confirm('仅从你的会话中删除这条私信？'))return;
+      withBusy(button, async () => {
+        try { await request('jl_private_delete',{message_id:button.dataset.messageId});button.closest('article')?.remove(); }
+        catch(error){setMessage(button,error.message);}
+      });
+    }
+
     if (button.matches('[data-jl-payment-close]')) closePaymentModal();
   });
 
   doc.querySelectorAll('[data-jl-cart-quantity]').forEach((input) => {
     input.addEventListener('change', async () => {
-      try { await request('jl_cart_update', { product_id: input.dataset.productId, quantity: input.value }); window.location.reload(); }
+      try { await request('jl_cart_update', { product_id: input.dataset.productId, variant_id: input.dataset.variantId || '0', quantity: input.value }); window.location.reload(); }
       catch (error) { window.alert(error.message); }
     });
   });
@@ -349,6 +386,28 @@
     await withBusy(button, async () => {
       try { const result = await request('jl_request_withdrawal', Object.fromEntries(new FormData(form).entries())); setMessage(form, result.message, true); form.reset(); }
       catch (error) { setMessage(form, error.message); }
+    });
+  });
+
+
+  const uploadRequest = async (action, fields = {}, file = null) => {
+    const body=new FormData();body.append('action',action);body.append('nonce',config.nonce||'');Object.entries(fields).forEach(([key,value])=>body.append(key,String(value)));if(file)body.append('chunk',file,file.name||'chunk.bin');
+    const response=await fetch(config.ajaxUrl,{method:'POST',credentials:'same-origin',body});const json=await response.json().catch(()=>null);if(!json||!json.success)throw new Error(json?.data?.message||'上传失败');return json.data;
+  };
+
+  doc.querySelectorAll('[data-jl-chunk-upload]').forEach((box)=>{
+    const input=box.querySelector('input[type=file]'),start=box.querySelector('[data-jl-upload-start]'),progress=box.querySelector('progress'),list=box.querySelector('[data-jl-upload-list]'),target=box.closest('form')?.querySelector('[data-jl-upload-attachments]');
+    start?.addEventListener('click',async()=>{
+      const files=[...(input?.files||[])];if(!files.length)return;
+      start.disabled=true;const completed=[];
+      try{
+        for(const file of files){
+          const chunkSize=5*1024*1024,suggestedTotal=Math.ceil(file.size/chunkSize);const session=await request('jl_upload_start',{filename:file.name,filesize:String(file.size),total_chunks:String(suggestedTotal)});const realChunk=Number(session.data?.chunk_size||chunkSize),total=Number(session.data?.total_chunks||Math.ceil(file.size/realChunk));
+          for(let index=0;index<total;index++){const blob=file.slice(index*realChunk,Math.min(file.size,(index+1)*realChunk));await uploadRequest('jl_upload_chunk',{token:session.data.token,index},blob);progress.value=Math.round(((index+1)/total)*100);}
+          const final=await request('jl_upload_finalize',{token:session.data.token});completed.push(final.data.attachment_id);if(list)list.insertAdjacentHTML('beforeend','<p>✓ '+file.name+'</p>');
+        }
+        if(target)target.value=[...new Set([...(target.value?target.value.split(','):[]),...completed.map(String)])].filter(Boolean).join(',');
+      }catch(error){window.alert(error.message);}finally{start.disabled=false;}
     });
   });
 

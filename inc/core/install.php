@@ -36,6 +36,16 @@ function jl_install_schema(): void
     $withdrawals = jl_db_table('withdrawals');
     $invoices = jl_db_table('invoices');
     $license_codes = jl_db_table('license_codes');
+    $badges = jl_db_table('badges');
+    $user_badges = jl_db_table('user_badges');
+    $certifications = jl_db_table('certifications');
+    $forum_memberships = jl_db_table('forum_memberships');
+    $forum_reports = jl_db_table('forum_reports');
+    $user_bans = jl_db_table('user_bans');
+    $moderator_applications = jl_db_table('moderator_applications');
+    $product_variants = jl_db_table('product_variants');
+    $message_blocks = jl_db_table('message_blocks');
+    $upload_sessions = jl_db_table('upload_sessions');
 
     $sql = [];
     $sql[] = "CREATE TABLE {$accounts} (
@@ -239,12 +249,17 @@ function jl_install_schema(): void
         sender_id bigint(20) unsigned NOT NULL,
         recipient_id bigint(20) unsigned NOT NULL,
         content text NOT NULL,
+        attachment_ids longtext NULL,
+        reply_to bigint(20) unsigned NOT NULL DEFAULT 0,
         is_read tinyint(1) unsigned NOT NULL DEFAULT 0,
+        deleted_by_sender tinyint(1) unsigned NOT NULL DEFAULT 0,
+        deleted_by_recipient tinyint(1) unsigned NOT NULL DEFAULT 0,
         created_at datetime NOT NULL,
         read_at datetime NULL,
         PRIMARY KEY  (id),
         KEY thread_id (thread_key,id),
-        KEY recipient_read (recipient_id,is_read)
+        KEY recipient_read (recipient_id,is_read),
+        KEY reply_to (reply_to)
     ) {$charset};";
 
     $sql[] = "CREATE TABLE {$coupons} (
@@ -430,6 +445,179 @@ function jl_install_schema(): void
         UNIQUE KEY product_code (product_id,code_hash),
         KEY product_status (product_id,status),
         KEY order_id (order_id)
+    ) {$charset};";
+
+
+    $sql[] = "CREATE TABLE {$badges} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        slug varchar(80) NOT NULL,
+        name varchar(80) NOT NULL,
+        description text NULL,
+        icon varchar(32) NOT NULL DEFAULT '🏅',
+        color varchar(20) NOT NULL DEFAULT '#635bff',
+        criteria_type varchar(30) NOT NULL DEFAULT 'manual',
+        criteria_value bigint(20) NOT NULL DEFAULT 0,
+        enabled tinyint(1) unsigned NOT NULL DEFAULT 1,
+        sort_order int(10) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY slug (slug),
+        KEY enabled_sort (enabled,sort_order)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$user_badges} (
+        user_id bigint(20) unsigned NOT NULL,
+        badge_id bigint(20) unsigned NOT NULL,
+        assigned_by bigint(20) unsigned NOT NULL DEFAULT 0,
+        reason varchar(255) NOT NULL DEFAULT '',
+        assigned_at datetime NOT NULL,
+        expires_at datetime NULL,
+        PRIMARY KEY  (user_id,badge_id),
+        KEY badge_id (badge_id),
+        KEY expires_at (expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$certifications} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        type varchar(30) NOT NULL,
+        title varchar(120) NOT NULL,
+        statement text NOT NULL,
+        proof_url text NULL,
+        status varchar(20) NOT NULL DEFAULT 'pending',
+        review_note text NULL,
+        reviewed_by bigint(20) unsigned NOT NULL DEFAULT 0,
+        reviewed_at datetime NULL,
+        expires_at datetime NULL,
+        created_at datetime NOT NULL,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        KEY user_status (user_id,status),
+        KEY expires_at (expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$forum_memberships} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        plate_id bigint(20) unsigned NOT NULL,
+        status varchar(20) NOT NULL DEFAULT 'active',
+        access_type varchar(20) NOT NULL DEFAULT 'free',
+        amount decimal(18,2) NOT NULL DEFAULT 0.00,
+        points bigint(20) NOT NULL DEFAULT 0,
+        order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        starts_at datetime NOT NULL,
+        expires_at datetime NULL,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY user_plate (user_id,plate_id),
+        KEY plate_status (plate_id,status),
+        KEY expires_at (expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$forum_reports} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        reporter_id bigint(20) unsigned NOT NULL,
+        object_type varchar(30) NOT NULL,
+        object_id bigint(20) unsigned NOT NULL,
+        reason varchar(80) NOT NULL,
+        details text NULL,
+        status varchar(20) NOT NULL DEFAULT 'pending',
+        admin_note text NULL,
+        handled_by bigint(20) unsigned NOT NULL DEFAULT 0,
+        handled_at datetime NULL,
+        created_at datetime NOT NULL,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        KEY object_status (object_type,object_id,status),
+        KEY reporter_status (reporter_id,status)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$user_bans} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        scope varchar(20) NOT NULL,
+        object_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        reason text NULL,
+        status varchar(20) NOT NULL DEFAULT 'active',
+        created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+        revoked_by bigint(20) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        expires_at datetime NULL,
+        revoked_at datetime NULL,
+        PRIMARY KEY  (id),
+        KEY user_scope (user_id,scope,status),
+        KEY expires_at (expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$moderator_applications} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        plate_id bigint(20) unsigned NOT NULL,
+        statement text NOT NULL,
+        status varchar(20) NOT NULL DEFAULT 'pending',
+        admin_note text NULL,
+        reviewed_by bigint(20) unsigned NOT NULL DEFAULT 0,
+        reviewed_at datetime NULL,
+        created_at datetime NOT NULL,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        KEY user_plate_status (user_id,plate_id,status),
+        KEY plate_status (plate_id,status)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$product_variants} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        product_id bigint(20) unsigned NOT NULL,
+        sku varchar(80) NOT NULL,
+        name varchar(120) NOT NULL,
+        attributes longtext NULL,
+        price decimal(18,2) NOT NULL DEFAULT 0.00,
+        annual_price decimal(18,2) NULL,
+        permanent_price decimal(18,2) NULL,
+        points_price bigint(20) NOT NULL DEFAULT 0,
+        stock bigint(20) NOT NULL DEFAULT -1,
+        reserved bigint(20) NOT NULL DEFAULT 0,
+        sold bigint(20) NOT NULL DEFAULT 0,
+        image_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        enabled tinyint(1) unsigned NOT NULL DEFAULT 1,
+        sort_order int(10) unsigned NOT NULL DEFAULT 0,
+        version bigint(20) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY product_sku (product_id,sku),
+        KEY product_enabled (product_id,enabled,sort_order)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$message_blocks} (
+        blocker_id bigint(20) unsigned NOT NULL,
+        blocked_id bigint(20) unsigned NOT NULL,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (blocker_id,blocked_id),
+        KEY blocked_id (blocked_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$upload_sessions} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        token_hash char(64) NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        filename varchar(255) NOT NULL,
+        filesize bigint(20) unsigned NOT NULL,
+        chunk_size bigint(20) unsigned NOT NULL,
+        total_chunks int(10) unsigned NOT NULL,
+        received_chunks int(10) unsigned NOT NULL DEFAULT 0,
+        status varchar(20) NOT NULL DEFAULT 'uploading',
+        temp_dir text NOT NULL,
+        attachment_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        updated_at datetime NULL,
+        expires_at datetime NOT NULL,
+        completed_at datetime NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY token_hash (token_hash),
+        KEY user_status (user_id,status),
+        KEY expires_at (expires_at)
     ) {$charset};";
 
     foreach ($sql as $statement) {

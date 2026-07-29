@@ -83,7 +83,7 @@ function jl_cart_shortcode(): string
     ob_start(); ?>
     <section class="jl-cart" data-jl-cart><h2>购物车</h2><?php if (!$items) : ?><p>购物车为空。</p><?php else : ?>
         <div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>商品</th><th>单价</th><th>数量</th><th>小计</th><th></th></tr></thead><tbody><?php foreach ($items as $item) : ?><tr>
-            <td><a href="<?php echo esc_url(get_permalink($item['product_id'])); ?>"><?php echo esc_html($item['title']); ?></a></td><td>¥<?php echo esc_html($item['unit_price']); ?></td><td><input type="number" min="0" max="999" value="<?php echo esc_attr((string) $item['quantity']); ?>" data-jl-cart-quantity data-product-id="<?php echo (int)$item['product_id']; ?>"></td><td>¥<?php echo esc_html($item['total']); ?></td><td><button type="button" data-jl-cart-remove data-product-id="<?php echo (int)$item['product_id']; ?>">移除</button></td>
+            <td><a href="<?php echo esc_url(get_permalink($item['product_id'])); ?>"><?php echo esc_html($item['title']); ?><?php if(!empty($item['variant_name'])): ?><small class="jl-muted"> · <?php echo esc_html($item['variant_name']); ?></small><?php endif; ?></a></td><td>¥<?php echo esc_html($item['unit_price']); ?></td><td><input type="number" min="0" max="999" value="<?php echo esc_attr((string) $item['quantity']); ?>" data-jl-cart-quantity data-product-id="<?php echo (int)$item['product_id']; ?>" data-variant-id="<?php echo (int)$item['variant_id']; ?>"></td><td>¥<?php echo esc_html($item['total']); ?></td><td><button type="button" data-jl-cart-remove data-product-id="<?php echo (int)$item['product_id']; ?>" data-variant-id="<?php echo (int)$item['variant_id']; ?>">移除</button></td>
         </tr><?php endforeach; ?></tbody></table></div>
         <form class="jl-checkout-form" data-jl-checkout><h3>收货信息</h3><input name="name" required placeholder="收货人"><input name="phone" required placeholder="手机号"><input type="email" name="email" value="<?php echo esc_attr((string) wp_get_current_user()->user_email); ?>" placeholder="发货邮箱（自动发货商品可能必填）"><textarea name="address" required placeholder="收货地址"></textarea><input name="coupon_code" placeholder="优惠码（可选）"><label>支付方式<select name="pay_method"><?php foreach ($methods as $key=>$label) : ?><option value="<?php echo esc_attr($key); ?>"><?php echo esc_html($label); ?></option><?php endforeach; ?></select></label><button class="jl-button" type="submit">提交订单</button><p class="jl-action-message" aria-live="polite"></p></form>
     <?php endif; ?></section><?php
@@ -102,11 +102,14 @@ function jl_forum_form_shortcode(array $atts): string
         return '<p>无权编辑该帖子。</p>';
     }
     $topics = get_terms(['taxonomy' => 'forum_topic', 'hide_empty' => false]);
+    $plates = get_posts(['post_type'=>'plate','post_status'=>'publish','numberposts'=>200,'orderby'=>'menu_order title','order'=>'ASC']);
+    $selected_plate = $post ? (int) get_post_meta($post_id, '_jl_plate_id', true) : 0;
     $poll = $post ? get_post_meta($post_id, '_jl_poll_options', true) : [];
     ob_start();
     ?><form class="jl-forum-form" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
         <input type="hidden" name="action" value="jl_forum_submit"><input type="hidden" name="post_id" value="<?php echo esc_attr((string) $post_id); ?>"><?php wp_nonce_field('jl_forum_submit'); ?>
         <label>标题<input name="title" required maxlength="160" value="<?php echo esc_attr($post ? $post->post_title : ''); ?>"></label>
+        <label>所属板块<select name="plate_id"><option value="0">公共区域</option><?php foreach ((array)$plates as $plate) : if (function_exists('jl_can_post_to_plate') && !jl_can_post_to_plate((int)$plate->ID, get_current_user_id()) && (int)$plate->ID!==$selected_plate) continue; ?><option value="<?php echo (int)$plate->ID; ?>" <?php selected($selected_plate,(int)$plate->ID); ?>><?php echo esc_html($plate->post_title); ?></option><?php endforeach; ?></select></label>
         <label>话题<select name="topic"><option value="0">请选择</option><?php foreach ((array) $topics as $topic) : ?><option value="<?php echo esc_attr((string) $topic->term_id); ?>"><?php echo esc_html($topic->name); ?></option><?php endforeach; ?></select></label>
         <label>正文<textarea name="content" required rows="12"><?php echo esc_textarea($post ? $post->post_content : ''); ?></textarea></label>
         <label>投票选项（每行一个，至少两个）<textarea name="poll_options" rows="5"><?php echo esc_textarea(is_array($poll) ? implode("\n", $poll) : ''); ?></textarea></label>

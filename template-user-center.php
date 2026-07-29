@@ -10,21 +10,21 @@
 <?php else :
 $user = wp_get_current_user();
 $tab = sanitize_key((string) ($_GET['tab'] ?? 'dashboard'));
-$allowed_tabs = ['dashboard','orders','wallet','membership','favorites','social','connections','affiliate','after_sales','downloads'];
+$allowed_tabs = ['dashboard','orders','wallet','membership','favorites','social','connections','identity','submissions','rankings','affiliate','after_sales','downloads'];
 if (!in_array($tab, $allowed_tabs, true)) $tab = 'dashboard';
 $account = jl_get_account($user->ID);
 $membership = jl_get_membership($user->ID);
 $counts = jl_follow_counts($user->ID);
 $nav = [
     'dashboard'=>'概览','orders'=>'订单','wallet'=>'资产流水','membership'=>'会员','favorites'=>'收藏',
-    'social'=>'社交关系','connections'=>'登录与绑定','after_sales'=>'售后','downloads'=>'下载记录',
+    'social'=>'社交关系','connections'=>'登录与绑定','identity'=>'徽章与认证','submissions'=>'我的投稿','rankings'=>'排行榜','after_sales'=>'售后','downloads'=>'下载记录',
 ];
 if (jl_value_enabled(jl_get_setting('affiliate_enabled', false))) $nav['affiliate'] = '推广与提现';
 ?>
 <header class="jl-profile">
     <div><?php echo get_avatar($user->ID, 96); ?></div>
     <div><h1><?php echo esc_html($user->display_name); ?></h1><p><?php echo esc_html($user->user_email); ?></p>
-        <div class="jl-muted"><?php echo esc_html(jl_membership_label($membership)); ?> · <?php echo esc_html((string) $counts['followers']); ?> 粉丝 · <?php echo esc_html((string) $counts['following']); ?> 关注</div>
+        <?php echo do_shortcode('[jl_badges user_id="'.$user->ID.'"]'); ?><div class="jl-muted"><?php echo esc_html(jl_membership_label($membership)); ?> · <?php echo esc_html((string) $counts['followers']); ?> 粉丝 · <?php echo esc_html((string) $counts['following']); ?> 关注</div>
         <a href="<?php echo esc_url(wp_logout_url(home_url('/'))); ?>">退出登录</a>
     </div>
 </header>
@@ -78,6 +78,15 @@ if (jl_value_enabled(jl_get_setting('affiliate_enabled', false))) $nav['affiliat
 <?php elseif ($tab === 'connections') : $connections = jl_get_user_social_accounts($user->ID); ?>
 <section class="jl-card jl-panel"><h2>登录方式与账号绑定</h2><p class="jl-muted">绑定新的社交账号前，请确认当前浏览器仍处于你的账号登录状态。系统使用一次性 state 与 PKCE（平台支持时）校验回调。</p><?php echo do_shortcode('[jl_social_login]'); ?>
 <?php if (!$connections) : ?><p>尚未绑定第三方账号。</p><?php else : ?><div class="jl-connection-list"><?php foreach ($connections as $connection) : ?><article><div><strong><?php echo esc_html(ucfirst((string)$connection['provider'])); ?></strong><small><?php echo esc_html((string)($connection['display_name'] ?: $connection['email'] ?: $connection['provider_user_id'])); ?></small></div><button type="button" data-jl-unbind-social data-provider="<?php echo esc_attr($connection['provider']); ?>">解绑</button></article><?php endforeach; ?></div><?php endif; ?><p class="jl-action-message" aria-live="polite"></p></section>
+
+<?php elseif ($tab === 'identity') : ?>
+<section class="jl-card jl-panel"><h2>徽章与认证</h2><h3>我的徽章</h3><?php echo do_shortcode('[jl_badges user_id="'.$user->ID.'"]'); ?><h3>认证申请</h3><?php echo do_shortcode('[jl_certification_form]'); ?></section>
+
+<?php elseif ($tab === 'submissions') : $my_posts=get_posts(['post_type'=>'post','author'=>$user->ID,'post_status'=>['publish','pending','draft'],'numberposts'=>100,'orderby'=>'date','order'=>'DESC']); ?>
+<section class="jl-card jl-panel"><div class="jl-section-heading"><h2>我的投稿</h2><a class="jl-button" href="<?php echo esc_url(home_url('/submit/')); ?>">新建投稿</a></div><?php if(!$my_posts):?><p>暂无投稿。</p><?php else:?><div class="jl-table-wrap"><table class="jl-table"><thead><tr><th>标题</th><th>状态</th><th>时间</th><th></th></tr></thead><tbody><?php foreach($my_posts as $item):?><tr><td><?php echo esc_html($item->post_title);?></td><td><?php echo esc_html($item->post_status);?></td><td><?php echo esc_html($item->post_date);?></td><td><a href="<?php echo esc_url(home_url('/submit/edit/'.$item->ID.'/'));?>">编辑</a><?php if($item->post_status==='publish'):?> · <a href="<?php echo esc_url(get_permalink($item));?>">查看</a><?php endif;?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?></section>
+
+<?php elseif ($tab === 'rankings') : ?>
+<section class="jl-card jl-panel"><h2>用户排行榜</h2><h3>经验排行</h3><?php echo do_shortcode('[jl_ranking metric="experience" limit="20"]');?><h3>粉丝排行</h3><?php echo do_shortcode('[jl_ranking metric="followers" limit="20"]');?></section>
 
 <?php elseif ($tab === 'affiliate') : ?>
 <section class="jl-card jl-panel"><?php echo do_shortcode('[jl_affiliate_center]'); ?></section>

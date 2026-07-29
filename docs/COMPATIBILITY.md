@@ -27,3 +27,13 @@
 - `jl_invoice_requested` / `jl_invoice_processed`
 
 第三方支付适配器只有在官方签名、商户身份、订单号、金额、币种和时间窗口全部验证后，才能调用订单终态函数。
+
+## 0.6.0 新扩展点
+
+- `jl_badge_awarded` / `jl_certification_submitted` / `jl_certification_reviewed`
+- `jl_plate_joined` / `jl_forum_report_submitted` / `jl_forum_report_resolved`
+- `jl_user_banned` / `jl_moderator_application_reviewed`
+- `jl_product_variants_saved`
+- `jl_chunk_upload_completed` / `jl_frontend_post_submitted`
+
+板块关注使用独立的 `plate_follow` 收藏类型；商品规格 ID 会保存在购物车、订单明细和库存状态中。旧插件只有在参数契约被确认后才会建立同名转接。

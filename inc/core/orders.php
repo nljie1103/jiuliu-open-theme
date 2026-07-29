@@ -70,7 +70,7 @@ function jl_get_user_orders(int $user_id, int $limit = 30): array
     return $rows;
 }
 
-function jl_resolve_object_price(string $object_type, int $object_id, int $user_id): array|WP_Error
+function jl_resolve_object_price(string $object_type, int $object_id, int $user_id, array $item_extra = []): array|WP_Error
 {
     if ($object_type === 'membership') {
         $plan = $object_id === 2 ? 'permanent' : 'annual';
@@ -80,6 +80,12 @@ function jl_resolve_object_price(string $object_type, int $object_id, int $user_
             'points' => 0,
             'extra' => ['plan' => $plan, 'days' => $plan === 'annual' ? 365 : 0],
         ];
+    }
+
+    if ($object_type === 'product' && !empty($item_extra['variant_id'])) {
+        $variant = jl_variant_price((int) $item_extra['variant_id'], $user_id);
+        if (!is_wp_error($variant)) return $variant;
+        return $variant;
     }
 
     $post = get_post($object_id);
@@ -131,16 +137,18 @@ function jl_create_order(int $user_id, string $order_type, array $items, array $
             $object_type = jl_clean_text($item['object_type'] ?? '', 40);
             $object_id = max(0, (int) ($item['object_id'] ?? 0));
             $quantity = max(1, min(999, (int) ($item['quantity'] ?? 1)));
-            $pricing = jl_resolve_object_price($object_type, $object_id, $user_id);
+            $item_extra = (array) ($item['extra'] ?? []);
+            $pricing = jl_resolve_object_price($object_type, $object_id, $user_id, $item_extra);
             if (is_wp_error($pricing)) {
                 return $pricing;
             }
 
             if ($object_type === 'product') {
-                $reservation = jl_reserve_inventory($object_id, $quantity);
-                if (is_wp_error($reservation)) {
-                    return $reservation;
-                }
+                $variant_id = (int) ($item_extra['variant_id'] ?? 0);
+                $reservation = $variant_id > 0
+                    ? jl_reserve_variant_inventory($variant_id, $object_id, $quantity)
+                    : jl_reserve_inventory($object_id, $quantity);
+                if (is_wp_error($reservation)) return $reservation;
             }
 
             $unit_price = (float) $pricing['price'];
@@ -154,7 +162,7 @@ function jl_create_order(int $user_id, string $order_type, array $items, array $
                 'unit_price' => jl_money($unit_price),
                 'points_price' => (int) $pricing['points'],
                 'total' => jl_money($unit_price * $quantity),
-                'extra' => array_merge((array) $pricing['extra'], (array) ($item['extra'] ?? [])),
+                'extra' => array_merge((array) $pricing['extra'], $item_extra),
             ];
         }
 
@@ -181,7 +189,7 @@ function jl_create_order(int $user_id, string $order_type, array $items, array $
             'user_id' => $user_id,
             'order_type' => jl_clean_text($order_type, 30),
             'status' => 'pending',
-            'currency' => strtoupper((string) jl_get_setting('payment_currency', 'CNY')),
+            'currency' => function_exists('jl_currency_config') ? jl_currency_config()['code'] : strtoupper((string) jl_get_setting('payment_currency', 'CNY')),
             'subtotal' => jl_money($subtotal + $shipping),
             'discount' => jl_money($discount),
             'total' => jl_money($total),
@@ -189,7 +197,7 @@ function jl_create_order(int $user_id, string $order_type, array $items, array $
             'subject' => jl_clean_text($subject),
             'object_type' => count($resolved) === 1 ? $first['item_type'] : 'cart',
             'object_id' => count($resolved) === 1 ? $first['object_id'] : 0,
-            'extra' => jl_json_encode(array_merge($extra, ['shipping_fee' => jl_money($shipping)])),
+            'extra' => jl_json_encode(array_merge($extra, ['shipping_fee' => jl_money($shipping), 'currency_snapshot'=>function_exists('jl_currency_config')?jl_currency_config():['code'=>'CNY','symbol'=>'¥','rate'=>1,'position'=>'before']])),
             'created_at' => $now,
             'expires_at' => $expires_at,
         ], ['%s','%d','%s','%s','%s','%s','%s','%s','%d','%s','%s','%d','%s','%s','%s']);
@@ -424,10 +432,11 @@ function jl_fulfill_order(array $order): true|WP_Error
         }
 
         if ($type === 'product') {
-            $result = jl_commit_inventory_sale($object_id, (int) $item['quantity']);
-            if (is_wp_error($result)) {
-                return $result;
-            }
+            $variant_id = (int) ($extra['variant_id'] ?? 0);
+            $result = $variant_id > 0
+                ? jl_commit_variant_inventory($variant_id, (int) $item['quantity'])
+                : jl_commit_inventory_sale($object_id, (int) $item['quantity']);
+            if (is_wp_error($result)) return $result;
         }
         if ($type === 'product' && function_exists('jl_fulfill_product_delivery')) {
             $delivery = jl_fulfill_product_delivery($order, $item);

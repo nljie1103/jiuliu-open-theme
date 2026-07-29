@@ -5,64 +5,62 @@
 
 defined('ABSPATH') || exit;
 
+function jl_cart_item_key(int $product_id, int $variant_id = 0): string
+{
+    return $product_id . ':' . max(0, $variant_id);
+}
+
 function jl_get_cart(int $user_id = 0): array
 {
     $user_id = $user_id ?: get_current_user_id();
-    $cart = get_user_meta($user_id, '_jl_cart', true);
-    if (!is_array($cart)) {
-        return [];
-    }
+    $stored = get_user_meta($user_id, '_jl_cart', true);
+    if (!is_array($stored)) return [];
     $clean = [];
-    foreach ($cart as $product_id => $quantity) {
-        $product_id = (int) $product_id;
-        $quantity = max(1, min(999, (int) $quantity));
-        if ($product_id > 0 && get_post_type($product_id) === 'shop_product') {
-            $clean[$product_id] = $quantity;
+    foreach ($stored as $key => $value) {
+        // 0.5 and older stored product_id => quantity.
+        if (is_numeric($key) && !is_array($value)) {
+            $product_id=(int)$key;$variant_id=0;$quantity=(int)$value;
+        } elseif (is_array($value)) {
+            $product_id=(int)($value['product_id']??0);$variant_id=(int)($value['variant_id']??0);$quantity=(int)($value['quantity']??1);
+        } else {
+            $parts=explode(':',(string)$key,2);$product_id=(int)($parts[0]??0);$variant_id=(int)($parts[1]??0);$quantity=(int)$value;
         }
+        $quantity=max(1,min(999,$quantity));
+        if($product_id<=0||get_post_type($product_id)!=='shop_product')continue;
+        if($variant_id>0&&!jl_get_product_variant($variant_id,$product_id))continue;
+        $item_key=jl_cart_item_key($product_id,$variant_id);
+        $clean[$item_key]=['product_id'=>$product_id,'variant_id'=>$variant_id,'quantity'=>$quantity];
     }
     return $clean;
 }
 
-function jl_update_cart(int $user_id, int $product_id, int $quantity): array|WP_Error
+function jl_update_cart(int $user_id, int $product_id, int $quantity, int $variant_id = 0): array|WP_Error
 {
-    if (get_post_type($product_id) !== 'shop_product') {
-        return new WP_Error('jl_product_not_found', '商品不存在。');
+    if (get_post_type($product_id) !== 'shop_product') return new WP_Error('jl_product_not_found', '商品不存在。');
+    if ($variant_id > 0) {
+        $variant=jl_get_product_variant($variant_id,$product_id);
+        if(!$variant||empty($variant['enabled']))return new WP_Error('jl_variant_missing','所选商品规格不存在或已停用。');
+    } elseif (jl_get_product_variants($product_id)) {
+        return new WP_Error('jl_variant_required','请选择商品规格。');
     }
-    $cart = jl_get_cart($user_id);
-    if ($quantity <= 0) {
-        unset($cart[$product_id]);
-    } else {
-        $cart[$product_id] = min(999, $quantity);
-    }
-    update_user_meta($user_id, '_jl_cart', $cart);
-    return $cart;
+    $cart=jl_get_cart($user_id);$key=jl_cart_item_key($product_id,$variant_id);
+    if($quantity<=0)unset($cart[$key]);else$cart[$key]=['product_id'=>$product_id,'variant_id'=>$variant_id,'quantity'=>min(999,$quantity)];
+    update_user_meta($user_id,'_jl_cart',$cart);return $cart;
 }
 
 function jl_cart_count(int $user_id = 0): int
 {
-    return array_sum(jl_get_cart($user_id));
+    return array_sum(array_map(static fn(array $item):int=>(int)$item['quantity'],jl_get_cart($user_id)));
 }
 
 function jl_cart_items(int $user_id = 0): array
 {
-    $items = [];
-    foreach (jl_get_cart($user_id) as $product_id => $quantity) {
-        $post = get_post($product_id);
-        if (!$post) {
-            continue;
-        }
-        $pricing = jl_resolve_object_price('product', $product_id, $user_id ?: get_current_user_id());
-        if (is_wp_error($pricing)) {
-            continue;
-        }
-        $items[] = [
-            'product_id' => $product_id,
-            'title' => $post->post_title,
-            'quantity' => $quantity,
-            'unit_price' => $pricing['price'],
-            'total' => jl_money((float) $pricing['price'] * $quantity),
-            'stock' => jl_inventory_available($product_id),
-        ];
+    $items=[];$user_id=$user_id?:get_current_user_id();
+    foreach(jl_get_cart($user_id) as $item){
+        $product_id=(int)$item['product_id'];$variant_id=(int)$item['variant_id'];$quantity=(int)$item['quantity'];$post=get_post($product_id);if(!$post)continue;
+        $pricing=$variant_id>0?jl_variant_price($variant_id,$user_id):jl_resolve_object_price('product',$product_id,$user_id);
+        if(is_wp_error($pricing))continue;
+        $items[]=['item_key'=>jl_cart_item_key($product_id,$variant_id),'product_id'=>$product_id,'variant_id'=>$variant_id,'variant_name'=>(string)($pricing['extra']['variant_name']??''),'title'=>$post->post_title,'quantity'=>$quantity,'unit_price'=>$pricing['price'],'total'=>jl_money((float)$pricing['price']*$quantity),'stock'=>$variant_id>0?jl_variant_available($variant_id):jl_inventory_available($product_id)];
     }
     return $items;
 }
@@ -146,6 +144,8 @@ function jl_release_order_inventory(int $order_id): true|WP_Error
         }
         $product_id = (int) $item['object_id'];
         $quantity = (int) $item['quantity'];
+        $variant_id = (int) (($item['extra']['variant_id'] ?? 0));
+        if ($variant_id > 0) { jl_release_variant_inventory($variant_id, $quantity); continue; }
         $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE product_id=%d FOR UPDATE", $product_id), ARRAY_A);
         if (!is_array($row)) {
             continue;
@@ -173,6 +173,8 @@ function jl_restore_order_inventory(int $order_id): true|WP_Error
         }
         $product_id = (int) $item['object_id'];
         $quantity = (int) $item['quantity'];
+        $variant_id = (int) (($item['extra']['variant_id'] ?? 0));
+        if ($variant_id > 0) { jl_restore_variant_inventory($variant_id, $quantity); continue; }
         $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE product_id=%d FOR UPDATE", $product_id), ARRAY_A);
         if (!is_array($row)) {
             continue;
@@ -199,10 +201,11 @@ function jl_create_cart_order(int $user_id, array $shipping = []): array|WP_Erro
     $items = [];
     $shipping_fee = 0.0;
     $email_required = false;
-    foreach ($cart as $product_id => $quantity) {
-        $items[] = ['object_type' => 'product', 'object_id' => $product_id, 'quantity' => $quantity];
+    foreach ($cart as $cart_item) {
+        $product_id=(int)$cart_item['product_id'];$variant_id=(int)$cart_item['variant_id'];$quantity=(int)$cart_item['quantity'];
+        $items[] = ['object_type' => 'product', 'object_id' => $product_id, 'quantity' => $quantity, 'extra'=>['variant_id'=>$variant_id]];
         $shipping_fee += max(0, (float) jl_get_first_post_meta($product_id, ['_jl_shipping_fee', 'shipping_fee'], 0)) * $quantity;
-        if (function_exists('jl_product_delivery_config') && jl_product_delivery_config((int)$product_id)['email_mode'] === 'required') $email_required = true;
+        if (function_exists('jl_product_delivery_config') && jl_product_delivery_config($product_id)['email_mode'] === 'required') $email_required = true;
     }
     $email = sanitize_email((string)($shipping['email'] ?? ''));
     if ($email_required && !is_email($email)) return new WP_Error('jl_checkout_email_required', '该订单包含自动发货商品，请填写有效邮箱。');

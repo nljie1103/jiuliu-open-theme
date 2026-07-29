@@ -29,6 +29,7 @@ add_action('wp_ajax_jl_create_and_pay_order', static function (): void {
     $object_type = jl_clean_text($_POST['object_type'] ?? '', 40);
     $object_id = max(0, (int) ($_POST['object_id'] ?? 0));
     $pay_method = jl_clean_text($_POST['pay_method'] ?? 'balance', 30);
+    $variant_id = max(0, (int) ($_POST['variant_id'] ?? 0));
     if (!in_array($object_type, ['content', 'forum', 'product', 'membership'], true)) {
         wp_send_json_error(['message' => '订单对象无效。'], 400);
     }
@@ -51,6 +52,7 @@ add_action('wp_ajax_jl_create_and_pay_order', static function (): void {
         'object_type' => $object_type,
         'object_id' => $object_id,
         'quantity' => max(1, (int) ($_POST['quantity'] ?? 1)),
+        'extra' => $object_type === 'product' ? ['variant_id'=>$variant_id] : [],
     ]]);
     if (is_wp_error($order)) {
         jl_send_result($order);
@@ -144,7 +146,8 @@ add_action('wp_ajax_jl_cart_update', static function (): void {
     $result = jl_update_cart(
         get_current_user_id(),
         max(0, (int) ($_POST['product_id'] ?? 0)),
-        (int) ($_POST['quantity'] ?? 1)
+        (int) ($_POST['quantity'] ?? 1),
+        max(0, (int) ($_POST['variant_id'] ?? 0))
     );
     jl_send_result($result, '购物车已更新。');
 });
