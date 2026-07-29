@@ -28,11 +28,20 @@ function jl_install_schema(): void
     $coupons = jl_db_table('coupons');
     $coupon_usages = jl_db_table('coupon_usages');
     $after_sales = jl_db_table('after_sales');
+    $payment_attempts = jl_db_table('payment_attempts');
+    $payment_events = jl_db_table('payment_events');
+    $social_accounts = jl_db_table('social_accounts');
+    $affiliate_relations = jl_db_table('affiliate_relations');
+    $commissions = jl_db_table('commissions');
+    $withdrawals = jl_db_table('withdrawals');
+    $invoices = jl_db_table('invoices');
+    $license_codes = jl_db_table('license_codes');
 
     $sql = [];
     $sql[] = "CREATE TABLE {$accounts} (
         user_id bigint(20) unsigned NOT NULL,
         balance decimal(18,2) NOT NULL DEFAULT 0.00,
+        commission_balance decimal(18,2) NOT NULL DEFAULT 0.00,
         points bigint(20) NOT NULL DEFAULT 0,
         experience bigint(20) NOT NULL DEFAULT 0,
         version bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -212,11 +221,15 @@ function jl_install_schema(): void
         amount decimal(18,2) NOT NULL DEFAULT 0.00,
         reason text NULL,
         admin_note text NULL,
+        provider varchar(30) NOT NULL DEFAULT '',
+        provider_refund_id varchar(191) NOT NULL DEFAULT '',
+        provider_payload longtext NULL,
         created_at datetime NOT NULL,
         processed_at datetime NULL,
         PRIMARY KEY  (id),
         UNIQUE KEY active_order (order_id,status),
-        KEY user_status (user_id,status)
+        KEY user_status (user_id,status),
+        KEY provider_refund (provider,provider_refund_id)
     ) {$charset};";
 
 
@@ -277,6 +290,146 @@ function jl_install_schema(): void
         PRIMARY KEY  (id),
         KEY order_status (order_id,status),
         KEY user_status (user_id,status)
+    ) {$charset};";
+
+
+    $sql[] = "CREATE TABLE {$payment_attempts} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        order_id bigint(20) unsigned NOT NULL,
+        gateway varchar(30) NOT NULL,
+        status varchar(20) NOT NULL DEFAULT 'created',
+        request_id varchar(100) NOT NULL,
+        provider_order_id varchar(160) NOT NULL DEFAULT '',
+        amount decimal(18,2) NOT NULL DEFAULT 0.00,
+        currency varchar(10) NOT NULL DEFAULT 'CNY',
+        checkout_url text NULL,
+        qr_code text NULL,
+        request_payload longtext NULL,
+        response_payload longtext NULL,
+        expires_at datetime NULL,
+        created_at datetime NOT NULL,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY request_id (request_id),
+        KEY order_gateway (order_id,gateway),
+        KEY provider_lookup (gateway,provider_order_id),
+        KEY status_expiry (status,expires_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$payment_events} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        gateway varchar(30) NOT NULL,
+        event_id varchar(120) NOT NULL,
+        event_type varchar(80) NOT NULL DEFAULT '',
+        order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        signature_valid tinyint(1) unsigned NOT NULL DEFAULT 0,
+        payload longtext NULL,
+        processed_at datetime NULL,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY gateway_event (gateway,event_id),
+        KEY order_id (order_id),
+        KEY created_at (created_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$social_accounts} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        provider varchar(30) NOT NULL,
+        provider_user_id varchar(191) NOT NULL,
+        email varchar(191) NOT NULL DEFAULT '',
+        display_name varchar(191) NOT NULL DEFAULT '',
+        avatar_url text NULL,
+        access_token_enc longtext NULL,
+        refresh_token_enc longtext NULL,
+        token_expires_at datetime NULL,
+        profile longtext NULL,
+        created_at datetime NOT NULL,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY provider_uid (provider,provider_user_id),
+        UNIQUE KEY user_provider (user_id,provider),
+        KEY email (email)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$affiliate_relations} (
+        user_id bigint(20) unsigned NOT NULL,
+        referrer_id bigint(20) unsigned NOT NULL,
+        source varchar(80) NOT NULL DEFAULT '',
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (user_id),
+        KEY referrer_id (referrer_id)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$commissions} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        order_id bigint(20) unsigned NOT NULL,
+        beneficiary_id bigint(20) unsigned NOT NULL,
+        source_user_id bigint(20) unsigned NOT NULL,
+        level tinyint(3) unsigned NOT NULL DEFAULT 1,
+        amount decimal(18,2) NOT NULL DEFAULT 0.00,
+        status varchar(20) NOT NULL DEFAULT 'pending',
+        matures_at datetime NULL,
+        paid_at datetime NULL,
+        created_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY order_beneficiary_level (order_id,beneficiary_id,level),
+        KEY beneficiary_status (beneficiary_id,status),
+        KEY matures_at (matures_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$withdrawals} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        user_id bigint(20) unsigned NOT NULL,
+        amount decimal(18,2) NOT NULL DEFAULT 0.00,
+        fee decimal(18,2) NOT NULL DEFAULT 0.00,
+        net_amount decimal(18,2) NOT NULL DEFAULT 0.00,
+        method varchar(30) NOT NULL,
+        account text NULL,
+        status varchar(20) NOT NULL DEFAULT 'requested',
+        admin_note text NULL,
+        provider_txn_id varchar(160) NOT NULL DEFAULT '',
+        created_at datetime NOT NULL,
+        processed_at datetime NULL,
+        PRIMARY KEY  (id),
+        KEY user_status (user_id,status),
+        KEY created_at (created_at)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$invoices} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        order_id bigint(20) unsigned NOT NULL,
+        user_id bigint(20) unsigned NOT NULL,
+        type varchar(20) NOT NULL DEFAULT 'personal',
+        title varchar(191) NOT NULL,
+        tax_no varchar(80) NOT NULL DEFAULT '',
+        email varchar(191) NOT NULL DEFAULT '',
+        status varchar(20) NOT NULL DEFAULT 'requested',
+        amount decimal(18,2) NOT NULL DEFAULT 0.00,
+        file_url text NULL,
+        admin_note text NULL,
+        created_at datetime NOT NULL,
+        processed_at datetime NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY order_id (order_id),
+        KEY user_status (user_id,status)
+    ) {$charset};";
+
+    $sql[] = "CREATE TABLE {$license_codes} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        product_id bigint(20) unsigned NOT NULL,
+        code_hash char(64) NOT NULL,
+        code_cipher longtext NOT NULL,
+        label varchar(80) NOT NULL DEFAULT '',
+        status varchar(20) NOT NULL DEFAULT 'available',
+        order_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        user_id bigint(20) unsigned NOT NULL DEFAULT 0,
+        created_at datetime NOT NULL,
+        assigned_at datetime NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY product_code (product_id,code_hash),
+        KEY product_status (product_id,status),
+        KEY order_id (order_id)
     ) {$charset};";
 
     foreach ($sql as $statement) {

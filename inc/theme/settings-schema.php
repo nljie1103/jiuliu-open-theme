@@ -196,6 +196,7 @@ function jl_sanitize_setting_value(array $field, mixed $value): mixed
     }
     if ($type === 'url') return esc_url_raw((string) $value);
     if ($type === 'textarea') return wp_kses_post((string) $value);
+    if ($type === 'secret_textarea') return trim((string) $value);
     if ($type === 'code') return current_user_can('unfiltered_html') ? (string) $value : wp_kses_post((string) $value);
     if ($type === 'password') return trim((string) $value);
     return sanitize_text_field((string) $value);
@@ -204,13 +205,32 @@ function jl_sanitize_setting_value(array $field, mixed $value): mixed
 function jl_sanitize_theme_settings(array $input): array
 {
     $clean = [];
+    $existing = jl_get_settings();
     foreach (jl_settings_schema() as $section) {
         foreach (($section['fields'] ?? []) as $key => $field) {
-            $value = $field['type'] === 'checkbox' ? !empty($input[$key]) : ($input[$key] ?? ($field['default'] ?? ''));
+            $type = (string) ($field['type'] ?? 'text');
+            if (in_array($type, ['password', 'secret_textarea'], true)) {
+                $submitted = trim((string) ($input[$key] ?? ''));
+                $clean[$key] = $submitted === '' ? (string) ($existing[$key] ?? '') : jl_sanitize_setting_value($field, $submitted);
+                continue;
+            }
+            $value = $type === 'checkbox' ? !empty($input[$key]) : ($input[$key] ?? ($field['default'] ?? ''));
             $clean[$key] = jl_sanitize_setting_value($field, $value);
         }
     }
     return apply_filters('jl_sanitized_theme_settings', $clean, $input);
+}
+
+function jl_redact_secret_settings(array $settings): array
+{
+    foreach (jl_settings_schema() as $section) {
+        foreach (($section['fields'] ?? []) as $key => $field) {
+            if (in_array((string) ($field['type'] ?? ''), ['password', 'secret_textarea'], true)) {
+                unset($settings[$key]);
+            }
+        }
+    }
+    return $settings;
 }
 
 function jl_update_theme_settings(array $input): bool

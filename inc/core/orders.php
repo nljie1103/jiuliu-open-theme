@@ -181,7 +181,7 @@ function jl_create_order(int $user_id, string $order_type, array $items, array $
             'user_id' => $user_id,
             'order_type' => jl_clean_text($order_type, 30),
             'status' => 'pending',
-            'currency' => 'CNY',
+            'currency' => strtoupper((string) jl_get_setting('payment_currency', 'CNY')),
             'subtotal' => jl_money($subtotal + $shipping),
             'discount' => jl_money($discount),
             'total' => jl_money($total),
@@ -429,6 +429,12 @@ function jl_fulfill_order(array $order): true|WP_Error
                 return $result;
             }
         }
+        if ($type === 'product' && function_exists('jl_fulfill_product_delivery')) {
+            $delivery = jl_fulfill_product_delivery($order, $item);
+            if (is_wp_error($delivery)) {
+                return $delivery;
+            }
+        }
     }
     return true;
 }
@@ -510,6 +516,45 @@ function jl_request_refund(int $order_id, int $user_id, string $reason): array|W
     return $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d", $refund_id), ARRAY_A) ?: [];
 }
 
+function jl_finalize_external_refund(int $refund_id, string $provider_refund_id = '', array $provider_payload = []): array|WP_Error
+{
+    global $wpdb;
+    $table = jl_db_table('refunds');
+    return jl_db_transaction(static function () use ($wpdb, $table, $refund_id, $provider_refund_id, $provider_payload) {
+        $refund = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id=%d FOR UPDATE", $refund_id), ARRAY_A);
+        if (!is_array($refund)) return new WP_Error('jl_refund_not_found', '退款申请不存在。');
+        if ($refund['status'] === 'refunded') return $refund;
+        if (!in_array($refund['status'], ['requested','approved','processing'], true)) return new WP_Error('jl_refund_state', '退款当前状态不能完成。');
+        $order = jl_get_order((int) $refund['order_id'], true);
+        if (!$order) return new WP_Error('jl_order_not_found', '关联订单不存在。');
+        if (!in_array($order['status'], ['paid','completed','refunding'], true)) return new WP_Error('jl_not_refundable', '订单当前不能完成退款。');
+        if ($order['status'] !== 'refunding') {
+            $transition = jl_transition_order((int) $order['id'], 'refunding');
+            if (is_wp_error($transition)) return $transition;
+        }
+        jl_revoke_order_entitlements((int) $order['id']);
+        jl_restore_order_inventory((int) $order['id']);
+        $transition = jl_transition_order((int) $order['id'], 'refunded', ['refunded_at' => jl_now_mysql()]);
+        if (is_wp_error($transition)) return $transition;
+        $wpdb->update($table, [
+            'status'=>'refunded',
+            'provider_refund_id'=>jl_clean_text($provider_refund_id ?: (string)($refund['provider_refund_id'] ?? ''), 191),
+            'provider_payload'=>jl_json_encode($provider_payload ?: jl_json_decode((string)($refund['provider_payload'] ?? ''))),
+            'processed_at'=>jl_now_mysql(),
+        ], ['id'=>$refund_id]);
+        jl_add_notification((int) $refund['user_id'], 'refund_completed', '退款已完成', '订单 ' . $order['order_no'] . ' 已退款。', 'order', (int) $order['id']);
+        do_action('jl_order_refunded', $order, $refund);
+        return array_merge($refund, ['status'=>'refunded','provider_refund_id'=>$provider_refund_id]);
+    });
+}
+
+function jl_get_refund_by_provider(string $provider, string $provider_refund_id): ?array
+{
+    global $wpdb;
+    $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . jl_db_table('refunds') . ' WHERE provider=%s AND provider_refund_id=%s ORDER BY id DESC LIMIT 1', $provider, $provider_refund_id), ARRAY_A);
+    return is_array($row) ? $row : null;
+}
+
 function jl_process_refund(int $refund_id, string $decision, string $admin_note = ''): array|WP_Error
 {
     if (!current_user_can('manage_options')) {
@@ -584,8 +629,18 @@ function jl_process_refund(int $refund_id, string $decision, string $admin_note 
             }
         } else {
             $external = apply_filters('jl_external_refund', new WP_Error('jl_gateway_refund_missing', '外部支付渠道尚未配置退款适配器。'), $order, $refund);
-            if (is_wp_error($external)) {
-                return $external;
+            if (is_wp_error($external)) return $external;
+            if (is_array($external) && !empty($external['pending'])) {
+                $wpdb->update($table, [
+                    'status'=>'processing',
+                    'provider'=>(string)$order['pay_method'],
+                    'provider_refund_id'=>jl_clean_text((string)($external['provider_refund_id'] ?? ''),191),
+                    'provider_payload'=>jl_json_encode((array)($external['payload'] ?? [])),
+                    'admin_note'=>sanitize_textarea_field($admin_note),
+                ], ['id'=>$refund_id]);
+                jl_add_notification((int)$refund['user_id'],'refund_processing','退款处理中','订单 '.$order['order_no'].' 已提交到支付渠道，等待渠道确认。','order',(int)$order['id']);
+                do_action('jl_external_refund_processing',$refund_id,$order,$external);
+                return array_merge($refund,['status'=>'processing','provider_refund_id'=>(string)($external['provider_refund_id']??'')]);
             }
         }
 
@@ -598,6 +653,7 @@ function jl_process_refund(int $refund_id, string $decision, string $admin_note 
         $wpdb->update($table, [
             'status' => 'refunded',
             'admin_note' => sanitize_textarea_field($admin_note),
+            'provider' => in_array($order['pay_method'], ['balance','points'], true) ? '' : (string)$order['pay_method'],
             'processed_at' => jl_now_mysql(),
         ], ['id' => $refund_id]);
         jl_add_notification((int) $refund['user_id'], 'refund_completed', '退款已完成', '订单 ' . $order['order_no'] . ' 已退款。', 'order', (int) $order['id']);

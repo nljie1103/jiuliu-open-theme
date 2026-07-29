@@ -86,6 +86,63 @@
     }
   };
 
+
+  const paymentModal = doc.querySelector('[data-jl-payment-modal]');
+  let paymentPollTimer = null;
+  const closePaymentModal = () => {
+    if (paymentPollTimer) window.clearInterval(paymentPollTimer);
+    paymentPollTimer = null;
+    if (paymentModal) paymentModal.hidden = true;
+  };
+  const pollOrder = (orderId) => {
+    if (!orderId) return;
+    if (paymentPollTimer) window.clearInterval(paymentPollTimer);
+    let checks = 0;
+    paymentPollTimer = window.setInterval(async () => {
+      checks += 1;
+      try {
+        const result = await request('jl_order_status', { order_id: String(orderId) });
+        const status = result.data?.status;
+        if (['paid', 'completed'].includes(status)) {
+          closePaymentModal();
+          window.location.reload();
+        } else if (['closed', 'refunded'].includes(status) || checks >= 200) {
+          closePaymentModal();
+        }
+      } catch (_) {
+        if (checks >= 200) closePaymentModal();
+      }
+    }, 3000);
+  };
+  const showQrPayment = (code, orderId) => {
+    if (!paymentModal) throw new Error('付款二维码弹窗未加载。');
+    const target = paymentModal.querySelector('[data-jl-payment-qr]');
+    const text = paymentModal.querySelector('[data-jl-payment-code]');
+    target.replaceChildren();
+    if (typeof window.QRCode === 'function') {
+      new window.QRCode(target, { text: code, width: 240, height: 240, correctLevel: window.QRCode.CorrectLevel?.M });
+    } else {
+      target.textContent = '二维码组件未加载。';
+    }
+    text.textContent = code;
+    paymentModal.hidden = false;
+    pollOrder(orderId);
+  };
+  const handlePaymentResult = (result, fallbackOrderId = 0) => {
+    const payload = result?.data?.payment || result?.data || {};
+    const order = result?.data?.order || {};
+    const orderId = Number(order.id || fallbackOrderId || 0);
+    if (payload.checkout_url) {
+      window.location.assign(payload.checkout_url);
+      return true;
+    }
+    if (payload.qr_code) {
+      showQrPayment(payload.qr_code, orderId);
+      return true;
+    }
+    return false;
+  };
+
   doc.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button) return;
@@ -107,15 +164,18 @@
             pay_method: button.dataset.pay || 'balance',
           });
           setMessage(button, result.message, true);
-          window.setTimeout(() => window.location.reload(), 600);
+          if (!handlePaymentResult(result)) window.setTimeout(() => window.location.reload(), 600);
         } catch (error) { setMessage(button, error.message); }
       });
     }
 
     if (button.matches('[data-jl-pay-order]')) {
       withBusy(button, async () => {
-        try { const result = await request('jl_pay_existing_order', { order_id: button.dataset.orderId, pay_method: button.dataset.pay || 'balance' }); setMessage(button, result.message, true); window.location.reload(); }
-        catch (error) { setMessage(button, error.message); }
+        try {
+          const result = await request('jl_pay_existing_order', { order_id: button.dataset.orderId, pay_method: button.dataset.pay || 'balance' });
+          setMessage(button, result.message, true);
+          if (!handlePaymentResult(result, Number(button.dataset.orderId))) window.location.reload();
+        } catch (error) { setMessage(button, error.message); }
       });
     }
 
@@ -199,6 +259,17 @@
         catch(error){ setMessage(button,error.message); }
       });
     }
+
+
+    if (button.matches('[data-jl-unbind-social]')) {
+      if (!window.confirm('确认解绑这个登录方式吗？')) return;
+      withBusy(button, async () => {
+        try { const result = await request('jl_unbind_social', { provider: button.dataset.provider }); setMessage(button, result.message, true); window.location.reload(); }
+        catch (error) { setMessage(button, error.message); }
+      });
+    }
+
+    if (button.matches('[data-jl-payment-close]')) closePaymentModal();
   });
 
   doc.querySelectorAll('[data-jl-cart-quantity]').forEach((input) => {
@@ -252,8 +323,35 @@
     const button = form.querySelector('button[type=submit]');
     await withBusy(button, async () => {
       const data = Object.fromEntries(new FormData(form).entries());
-      try { const result = await request('jl_cart_checkout', data); setMessage(form, result.message, true); window.location.assign(config.cartUrl || '/cart/'); }
+      try {
+        const result = await request('jl_cart_checkout', data);
+        setMessage(form, result.message, true);
+        if (!handlePaymentResult(result)) window.location.assign(config.cartUrl || '/cart/');
+      } catch (error) { setMessage(form, error.message); }
+    });
+  });
+
+  doc.querySelectorAll('[data-jl-invoice-form]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('button[type=submit]');
+      await withBusy(button, async () => {
+        try { const result = await request('jl_request_invoice', Object.fromEntries(new FormData(form).entries())); setMessage(form, result.message, true); button.dataset.finalText = '已提交'; button.dataset.finalDisabled = '1'; }
+        catch (error) { setMessage(form, error.message); }
+      });
+    });
+  });
+
+  doc.querySelector('[data-jl-withdrawal]')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type=submit]');
+    await withBusy(button, async () => {
+      try { const result = await request('jl_request_withdrawal', Object.fromEntries(new FormData(form).entries())); setMessage(form, result.message, true); form.reset(); }
       catch (error) { setMessage(form, error.message); }
     });
   });
+
+  paymentModal?.addEventListener('click', (event) => { if (event.target === paymentModal) closePaymentModal(); });
+  doc.addEventListener('keydown', (event) => { if (event.key === 'Escape' && paymentModal && !paymentModal.hidden) closePaymentModal(); });
 })();

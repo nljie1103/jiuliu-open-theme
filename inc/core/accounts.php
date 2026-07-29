@@ -15,7 +15,7 @@ function jl_ensure_account(int $user_id): array|WP_Error
     $table = jl_db_table('accounts');
     $now = jl_now_mysql();
     $inserted = $wpdb->query($wpdb->prepare(
-        "INSERT IGNORE INTO {$table} (user_id,balance,points,experience,version,updated_at) VALUES (%d,0,0,0,0,%s)",
+        "INSERT IGNORE INTO {$table} (user_id,balance,commission_balance,points,experience,version,updated_at) VALUES (%d,0,0,0,0,0,%s)",
         $user_id,
         $now
     ));
@@ -45,9 +45,10 @@ function jl_get_account(int $user_id = 0): array
     $user_id = $user_id ?: get_current_user_id();
     $account = jl_ensure_account($user_id);
     if (is_wp_error($account)) {
-        return ['user_id' => $user_id, 'balance' => '0.00', 'points' => 0, 'experience' => 0, 'version' => 0];
+        return ['user_id' => $user_id, 'balance' => '0.00', 'commission_balance' => '0.00', 'points' => 0, 'experience' => 0, 'version' => 0];
     }
     $account['balance'] = jl_money($account['balance']);
+    $account['commission_balance'] = jl_money($account['commission_balance'] ?? 0);
     $account['points'] = (int) $account['points'];
     $account['experience'] = (int) $account['experience'];
     return $account;
@@ -57,6 +58,7 @@ function jl_account_asset_column(string $asset): string
 {
     return match ($asset) {
         'balance' => 'balance',
+        'commission' => 'commission_balance',
         'points' => 'points',
         'experience' => 'experience',
         default => '',
@@ -127,14 +129,15 @@ function jl_adjust_account(
 
     if ($after < 0) {
         return new WP_Error(
-            $asset === 'balance' ? 'jl_insufficient_balance' : 'jl_insufficient_points',
-            $asset === 'balance' ? '余额不足。' : '积分不足。'
+            in_array($asset, ['balance','commission'], true) ? 'jl_insufficient_balance' : 'jl_insufficient_points',
+            $asset === 'commission' ? '可提现佣金不足。' : ($asset === 'balance' ? '余额不足。' : '积分不足。')
         );
     }
 
-    $stored_before = $asset === 'balance' ? jl_money($before) : (string) (int) $before;
-    $stored_after = $asset === 'balance' ? jl_money($after) : (string) (int) $after;
-    $stored_delta = $asset === 'balance' ? jl_money($delta) : (string) (int) $delta;
+    $money_asset = in_array($asset, ['balance', 'commission'], true);
+    $stored_before = $money_asset ? jl_money($before) : (string) (int) $before;
+    $stored_after = $money_asset ? jl_money($after) : (string) (int) $after;
+    $stored_delta = $money_asset ? jl_money($delta) : (string) (int) $delta;
 
     $updated = $wpdb->query($wpdb->prepare(
         "UPDATE {$accounts} SET {$column}=%s,version=version+1,updated_at=%s WHERE user_id=%d",

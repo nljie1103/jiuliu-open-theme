@@ -32,11 +32,14 @@ add_action('wp_ajax_jl_create_and_pay_order', static function (): void {
     if (!in_array($object_type, ['content', 'forum', 'product', 'membership'], true)) {
         wp_send_json_error(['message' => '订单对象无效。'], 400);
     }
-    if (!in_array($pay_method, ['balance', 'points'], true)) {
-        wp_send_json_error(['message' => '当前版本只允许余额或积分直接支付。'], 400);
+    if (!array_key_exists($pay_method, jl_payment_method_choices(true))) {
+        wp_send_json_error(['message' => '支付方式无效或尚未启用。'], 400);
     }
 
     $user_id = get_current_user_id();
+    if ($object_type === 'product' && function_exists('jl_product_delivery_config') && jl_product_delivery_config($object_id)['email_mode'] === 'required') {
+        wp_send_json_error(['message' => '该商品要求填写发货邮箱，请加入购物车后结算。'], 400);
+    }
     if (in_array($object_type, ['content', 'forum'], true) && jl_user_can_access($object_id, $user_id)) {
         wp_send_json_error(['message' => '你已经拥有该内容的访问权限。'], 409);
     }
@@ -53,6 +56,10 @@ add_action('wp_ajax_jl_create_and_pay_order', static function (): void {
         jl_send_result($order);
     }
 
+    if (jl_is_external_payment_method($pay_method)) {
+        $payment = jl_gateway_start_payment((int) $order['id'], $user_id, $pay_method);
+        jl_send_result(is_wp_error($payment) ? $payment : ['order'=>$order,'payment'=>$payment], '订单已创建，请完成外部支付。');
+    }
     $paid = $pay_method === 'points'
         ? jl_pay_order_with_points((int) $order['id'], $user_id)
         : jl_pay_order_with_balance((int) $order['id'], $user_id);
@@ -64,10 +71,27 @@ add_action('wp_ajax_jl_pay_existing_order', static function (): void {
     jl_require_login_json();
     $order_id = max(0, (int) ($_POST['order_id'] ?? 0));
     $method = jl_clean_text($_POST['pay_method'] ?? 'balance', 30);
+    if (!array_key_exists($method, jl_payment_method_choices(true))) {
+        wp_send_json_error(['message'=>'支付方式无效或尚未启用。'], 400);
+    }
+    if (jl_is_external_payment_method($method)) {
+        $payment = jl_gateway_start_payment($order_id, get_current_user_id(), $method);
+        jl_send_result($payment, '支付请求已创建。');
+    }
     $result = $method === 'points'
         ? jl_pay_order_with_points($order_id, get_current_user_id())
         : jl_pay_order_with_balance($order_id, get_current_user_id());
     jl_send_result($result, '订单支付成功。');
+});
+
+add_action('wp_ajax_jl_order_status', static function (): void {
+    jl_verify_ajax_nonce();
+    jl_require_login_json();
+    $order = jl_get_order(max(0, (int) ($_POST['order_id'] ?? 0)));
+    if (!$order || (int) $order['user_id'] !== get_current_user_id()) {
+        jl_send_result(new WP_Error('jl_order_not_found', '订单不存在。'));
+    }
+    jl_send_result(['id'=>(int)$order['id'],'status'=>(string)$order['status'],'pay_method'=>(string)$order['pay_method']], '订单状态已更新。');
 });
 
 add_action('wp_ajax_jl_close_order', static function (): void {
@@ -131,6 +155,7 @@ add_action('wp_ajax_jl_cart_checkout', static function (): void {
     $order = jl_create_cart_order(get_current_user_id(), [
         'name' => $_POST['name'] ?? '',
         'phone' => $_POST['phone'] ?? '',
+        'email' => $_POST['email'] ?? '',
         'address' => $_POST['address'] ?? '',
         'coupon_code' => $_POST['coupon_code'] ?? '',
     ]);
@@ -138,9 +163,14 @@ add_action('wp_ajax_jl_cart_checkout', static function (): void {
         jl_send_result($order);
     }
     $method = jl_clean_text($_POST['pay_method'] ?? 'balance', 30);
-    $paid = $method === 'points'
-        ? jl_pay_order_with_points((int) $order['id'], get_current_user_id())
-        : jl_pay_order_with_balance((int) $order['id'], get_current_user_id());
+    if (!array_key_exists($method, jl_payment_method_choices(false))) {
+        jl_send_result(new WP_Error('jl_payment_method', '支付方式无效或尚未启用。'));
+    }
+    if (jl_is_external_payment_method($method)) {
+        $payment = jl_gateway_start_payment((int) $order['id'], get_current_user_id(), $method);
+        jl_send_result(is_wp_error($payment) ? $payment : ['order'=>$order,'payment'=>$payment], '订单已创建，请完成外部支付。');
+    }
+    $paid = jl_pay_order_with_balance((int) $order['id'], get_current_user_id());
     jl_send_result($paid, '订单已创建并支付。');
 });
 
