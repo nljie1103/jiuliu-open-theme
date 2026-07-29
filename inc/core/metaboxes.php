@@ -41,16 +41,21 @@ function jl_render_downloads_metabox(WP_Post $post): void
 {
     $downloads = jl_get_downloads($post->ID);
     for ($i = 0; $i < 8; $i++) {
-        $item = $downloads[$i] ?? ['name' => '', 'url' => '', 'extract_code' => '', 'archive_password' => '', 'max_uses' => 1];
+        $item = $downloads[$i] ?? ['name'=>'','url'=>'','attachment_id'=>0,'filename'=>'','extract_code'=>'','archive_password'=>'','max_uses'=>1,'delivery'=>'proxy'];
         ?>
         <fieldset style="border:1px solid #dcdcde;padding:12px;margin:0 0 10px">
             <legend>附件 <?php echo esc_html((string) ($i + 1)); ?></legend>
-            <div style="display:grid;grid-template-columns:1fr 2fr 1fr 1fr 100px;gap:8px">
+            <div style="display:grid;grid-template-columns:1fr 2fr 110px 1fr 1fr 110px;gap:8px">
                 <label>名称<input class="widefat" name="jl_downloads[<?php echo esc_attr((string) $i); ?>][name]" value="<?php echo esc_attr($item['name']); ?>"></label>
                 <label>HTTP/HTTPS 地址<input class="widefat" type="url" name="jl_downloads[<?php echo esc_attr((string) $i); ?>][url]" value="<?php echo esc_attr($item['url']); ?>"></label>
+                <label>媒体ID<input class="widefat" type="number" min="0" name="jl_downloads[<?php echo esc_attr((string) $i); ?>][attachment_id]" value="<?php echo esc_attr((string)($item['attachment_id'] ?? 0)); ?>"></label>
+                <label>下载文件名<input class="widefat" name="jl_downloads[<?php echo esc_attr((string) $i); ?>][filename]" value="<?php echo esc_attr((string)($item['filename'] ?? '')); ?>"></label>
+                <label>交付方式<select class="widefat" name="jl_downloads[<?php echo esc_attr((string) $i); ?>][delivery]"><option value="proxy" <?php selected(($item['delivery'] ?? 'proxy'),'proxy'); ?>>安全代理</option><option value="redirect" <?php selected(($item['delivery'] ?? 'proxy'),'redirect'); ?>>直接跳转</option></select></label>
+                <label>令牌次数<input class="widefat" type="number" min="1" max="20" name="jl_downloads[<?php echo esc_attr((string) $i); ?>][max_uses]" value="<?php echo esc_attr((string) $item['max_uses']); ?>"></label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
                 <label>提取码<input class="widefat" name="jl_downloads[<?php echo esc_attr((string) $i); ?>][extract_code]" value="<?php echo esc_attr($item['extract_code']); ?>"></label>
                 <label>解压密码<input class="widefat" name="jl_downloads[<?php echo esc_attr((string) $i); ?>][archive_password]" value="<?php echo esc_attr($item['archive_password']); ?>"></label>
-                <label>令牌次数<input class="widefat" type="number" min="1" max="20" name="jl_downloads[<?php echo esc_attr((string) $i); ?>][max_uses]" value="<?php echo esc_attr((string) $item['max_uses']); ?>"></label>
             </div>
         </fieldset>
         <?php
@@ -104,12 +109,15 @@ add_action('save_post', static function (int $post_id, WP_Post $post): void {
             continue;
         }
         $url = esc_url_raw((string) ($item['url'] ?? ''));
-        if (!jl_is_http_url($url)) {
-            continue;
-        }
+        $attachment_id = max(0, (int) ($item['attachment_id'] ?? 0));
+        if ($attachment_id <= 0 && !jl_is_http_url($url)) continue;
+        if ($attachment_id > 0 && get_post_type($attachment_id) !== 'attachment') continue;
         $downloads[] = [
             'name' => jl_clean_text($item['name'] ?? '下载资源', 120),
             'url' => $url,
+            'attachment_id' => $attachment_id,
+            'filename' => sanitize_file_name((string) ($item['filename'] ?? '')),
+            'delivery' => in_array((string)($item['delivery'] ?? 'proxy'), ['proxy','redirect'], true) ? (string)$item['delivery'] : 'proxy',
             'extract_code' => jl_clean_text($item['extract_code'] ?? '', 80),
             'archive_password' => jl_clean_text($item['archive_password'] ?? '', 120),
             'max_uses' => max(1, min(20, (int) ($item['max_uses'] ?? 1))),

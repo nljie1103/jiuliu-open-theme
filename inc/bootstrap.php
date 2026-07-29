@@ -28,6 +28,7 @@ $files = [
     '/inc/core/forum-governance.php',
     '/inc/core/commerce-ops.php',
     '/inc/core/forum.php',
+    '/inc/core/forum-intelligence.php',
     '/inc/core/frontend-submissions.php',
     '/inc/core/internationalization-search.php',
     '/inc/core/ajax.php',

@@ -143,7 +143,11 @@ add_action('admin_post_jl_process_after_sale', static function (): void {
     if (!current_user_can('manage_options')) wp_die('没有权限。');
     $after_sale_id = (int) ($_POST['after_sale_id'] ?? 0);
     check_admin_referer('jl_after_sale_' . $after_sale_id);
-    jl_admin_business_redirect('after-sales', jl_process_after_sale($after_sale_id, sanitize_key((string) ($_POST['decision'] ?? '')), sanitize_textarea_field((string) wp_unslash($_POST['admin_note'] ?? ''))));
+    $decision = sanitize_key((string) ($_POST['decision'] ?? ''));
+    $result = $decision === 'replace'
+        ? jl_create_replacement_order($after_sale_id, (string) wp_unslash($_POST['company'] ?? ''), (string) wp_unslash($_POST['tracking_no'] ?? ''))
+        : jl_process_after_sale($after_sale_id, $decision, sanitize_textarea_field((string) wp_unslash($_POST['admin_note'] ?? '')));
+    jl_admin_business_redirect('after-sales', $result);
 });
 
 
@@ -186,16 +190,22 @@ function jl_render_business_page(): void
         echo '</tbody></table>';
     } elseif ($tab === 'after-sales') {
         $rows=$wpdb->get_results('SELECT * FROM '.jl_db_table('after_sales').' ORDER BY id DESC LIMIT 100',ARRAY_A);
-        echo '<h2>售后申请</h2><table class="widefat striped"><thead><tr><th>ID</th><th>订单</th><th>用户</th><th>类型</th><th>状态</th><th>原因</th><th>处理说明</th><th>操作</th></tr></thead><tbody>';
+        echo '<h2>售后申请</h2><p>支持按订单明细和数量处理部分退款、退货物流、换货补发、维修与售后协商。</p><table class="widefat striped"><thead><tr><th>ID</th><th>订单/用户</th><th>类型与金额</th><th>状态</th><th>申请明细</th><th>原因/说明</th><th>操作</th></tr></thead><tbody>';
         foreach((array)$rows as $row){
-            echo '<tr><td>#'.(int)$row['id'].'</td><td>#'.(int)$row['order_id'].'</td><td>'.(int)$row['user_id'].'</td><td>'.esc_html($row['type']).'</td><td>'.esc_html($row['status']).'</td><td>'.esc_html((string)$row['reason']).'</td><td>'.esc_html((string)$row['admin_note']).'</td><td>';
-            if(in_array($row['status'],['requested','approved'],true)){
-                echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_process_after_sale"><input type="hidden" name="after_sale_id" value="'.(int)$row['id'].'">';
-                wp_nonce_field('jl_after_sale_'.(int)$row['id']);
-                echo '<textarea name="admin_note" placeholder="处理说明">'.esc_textarea((string)$row['admin_note']).'</textarea><p>';
-                if($row['status']==='requested')echo '<button class="button button-primary" name="decision" value="approve">批准受理</button> ';
-                if($row['status']==='approved')echo '<button class="button button-primary" name="decision" value="complete">处理完成</button> ';
-                echo '<button class="button" name="decision" value="reject">驳回</button></p></form>';
+            $sale=jl_get_after_sale((int)$row['id'])?:$row;$allocations=jl_get_after_sale_allocations((int)$row['id']);$messages=jl_get_after_sale_messages((int)$row['id'],get_current_user_id());
+            echo '<tr><td>#'.(int)$row['id'].'</td><td>订单 #'.(int)$row['order_id'].'<br>用户 #'.(int)$row['user_id'].'</td><td>'.esc_html((string)$row['type']).'<br>申请 '.esc_html(jl_format_money((string)($row['requested_amount']??0))).'<br>批准 '.esc_html(jl_format_money((string)($row['approved_amount']??0))).'</td><td>'.esc_html((string)$row['status']).'<br>'.esc_html((string)($row['resolution']??'')).'</td><td><ul>';
+            foreach($allocations as $allocation)echo '<li>明细 #'.(int)$allocation['order_item_id'].' × '.(int)$allocation['quantity'].' · '.esc_html(jl_format_money($allocation['amount'])).'</li>';
+            echo '</ul></td><td>'.esc_html((string)$row['reason']);if($row['admin_note'])echo '<hr>'.esc_html((string)$row['admin_note']);if($messages)echo '<details><summary>协商记录（'.count($messages).'）</summary><ul>'.implode('',array_map(static fn(array $m):string=>'<li>#'.(int)$m['user_id'].'：'.esc_html((string)$m['message']).'</li>',$messages)).'</ul></details>';echo '</td><td>';
+            $status=(string)$row['status'];
+            if(!in_array($status,['completed','rejected','cancelled'],true)){
+                echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="jl_process_after_sale"><input type="hidden" name="after_sale_id" value="'.(int)$row['id'].'">';wp_nonce_field('jl_after_sale_'.(int)$row['id']);
+                echo '<textarea name="admin_note" placeholder="处理说明">'.esc_textarea((string)$row['admin_note']).'</textarea><p><input name="company" placeholder="补发快递"><input name="tracking_no" placeholder="补发单号"></p><p>';
+                if($status==='requested')echo '<button class="button button-primary" name="decision" value="approve">批准受理</button> <button class="button" name="decision" value="reject">驳回</button>';
+                elseif($status==='approved')echo '<button class="button" name="decision" value="await_return">要求寄回</button> <button class="button button-primary" name="decision" value="refund">执行退款</button> <button class="button" name="decision" value="replace">创建补发</button> <button class="button" name="decision" value="complete">直接完成</button>';
+                elseif($status==='return_shipped')echo '<button class="button button-primary" name="decision" value="receive_return">确认收货</button>';
+                elseif($status==='returned')echo '<button class="button button-primary" name="decision" value="refund">执行退款</button> <button class="button" name="decision" value="replace">创建补发</button> <button class="button" name="decision" value="complete">维修完成</button>';
+                elseif(in_array($status,['replacement_processing','replacement_shipped'],true))echo '<button class="button button-primary" name="decision" value="complete">确认完成</button>';
+                echo '</p></form>';
             }
             echo '</td></tr>';
         }

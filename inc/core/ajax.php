@@ -248,11 +248,5 @@ add_action('template_redirect', static function (): void {
     if (!is_user_logged_in()) {
         auth_redirect();
     }
-    $download = jl_consume_download_token($token);
-    if (is_wp_error($download)) {
-        wp_die(esc_html($download->get_error_message()), '下载失败', ['response' => 403]);
-    }
-    nocache_headers();
-    wp_redirect((string) $download['url'], 302, 'Jiuliu Open Theme');
-    exit;
+    jl_handle_download_request($token);
 });

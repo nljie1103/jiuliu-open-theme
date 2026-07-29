@@ -445,3 +445,22 @@ button:active{transform:translateY(1px)}
 .comment-form-cookies-consent{display:flex;align-items:flex-start;gap:8px;color:var(--jl-ui-soft);font-size:11px}.comment-form-cookies-consent input{margin-top:4px}
 .jl-mobile-bottom em{font-style:normal}
 @media(max-width:680px){.jl-grid--products{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.jl-product__body{padding:11px}.jl-product h2,.jl-product h3{font-size:12px}.jl-product__excerpt{display:none}.jl-price{font-size:15px}.jl-product__sales{font-size:9px}}
+
+/* 0.9.0 forum intelligence and after-sales */
+.jl-forum-sort{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 14px;padding:6px;border:1px solid var(--jl-ui-line);border-radius:13px;background:var(--jl-ui-panel);box-shadow:var(--jl-ui-shadow-xs)}
+.jl-forum-sort a{display:inline-flex;min-height:34px;align-items:center;padding:7px 12px;border-radius:9px;color:var(--jl-ui-soft);font-size:11px;font-weight:700}
+.jl-forum-sort a:hover,.jl-forum-sort a.is-active{background:color-mix(in srgb,var(--jl-ui-accent) 9%,var(--jl-ui-panel));color:var(--jl-ui-accent)}
+.jl-after-sale-items{display:grid;gap:8px;padding:10px;border:1px solid var(--jl-ui-line);border-radius:11px;background:var(--jl-ui-subtle)}
+.jl-after-sale-items label{display:grid;grid-template-columns:minmax(0,1fr) 78px;align-items:center;gap:12px;color:var(--jl-ui-soft);font-size:11px}
+.jl-after-sale-items input{width:100%;min-height:34px;padding:6px 9px;border:1px solid var(--jl-ui-line);border-radius:8px;background:var(--jl-ui-panel);color:var(--jl-ui-ink)}
+.jl-after-sale-list{display:grid;gap:14px}
+.jl-after-sale-card{padding:18px;border:1px solid var(--jl-ui-line);border-radius:15px;background:var(--jl-ui-panel);box-shadow:var(--jl-ui-shadow-xs)}
+.jl-after-sale-card>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--jl-ui-line)}
+.jl-after-sale-card>header strong{display:block;font-size:14px}.jl-after-sale-card>header small{display:block;margin-top:4px;color:var(--jl-ui-soft);font-size:10px}
+.jl-after-sale-card>ul{display:grid;gap:5px;margin:10px 0;padding:10px 12px 10px 28px;border-radius:10px;background:var(--jl-ui-subtle);color:var(--jl-ui-soft);font-size:11px}
+.jl-after-sale-thread{display:grid;gap:8px;margin:14px 0}
+.jl-after-sale-thread>div{max-width:86%;padding:10px 12px;border-radius:12px;background:var(--jl-ui-subtle)}
+.jl-after-sale-thread>div.is-user{justify-self:end;background:color-mix(in srgb,var(--jl-ui-accent) 10%,var(--jl-ui-panel))}
+.jl-after-sale-thread small{color:var(--jl-ui-soft-2);font-size:9px}.jl-after-sale-thread p{margin:4px 0 0;font-size:11px;line-height:1.65}
+.jl-after-sale-card form{display:grid;gap:8px;margin-top:10px}.jl-after-sale-card textarea{min-height:76px}.jl-after-sale-card details{margin-top:12px;color:var(--jl-ui-soft);font-size:11px}
+@media(max-width:680px){.jl-forum-sort{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.jl-forum-sort a{white-space:nowrap}.jl-after-sale-card{padding:14px}.jl-after-sale-items label{grid-template-columns:minmax(0,1fr) 66px}.jl-after-sale-thread>div{max-width:94%}}
