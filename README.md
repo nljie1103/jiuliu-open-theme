@@ -32,9 +32,6 @@
 
 ## 📋 历史归档范围
 
-尚未找回的交付文件：
-- jiuliu-open-theme-0.1.0.zip
-- jiuliu-open-theme-0.2.0.zip
-- jiuliu-open-theme-0.3.0.zip
-- jiuliu-open-theme-0.3.1.zip
-- jiuliu-open-theme-0.5.0.zip
+已归档 12 个源码版本，已恢复 12/12 条已识别历史附件记录。 已识别的上述历史交付记录无缺件。
+
+历史 Tag 对应原交付时间；补发的历史提交保留原有 Git 历史，不改写已发布版本。归档校验不等同于新的运行测试。
